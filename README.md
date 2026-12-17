@@ -51,5 +51,5 @@ Format décrit dans [JWPUB_FORMAT.md](JWPUB_FORMAT.md). Bibliothèques : fflate,
 
 Fabrique `nwtstyi_F.jwpub` (Bible d’étude TMN + ligne interlinéaire française sous chaque verset traduit, chaque mot renvoyant à un extrait du dictionnaire de Strong) et `Str_F.jwpub` (dictionnaire de Strong en français) à partir de `nwtsty_F.jwpub`, de l’interlinéaire KJV avec Strong et de `Str_E.jwpub`.
 
-- Traductions : `i18n/fr/strong.json` (définitions) et `i18n/fr/glosses_<n° de livre>.json` (mots français alignés groupe par groupe sur la KJV) ; la liste des livres est dans `i18n/fr/index.json`.
+- Traductions : `i18n/fr/strong.json` (définitions) et `i18n/fr/align_<n° de livre>.json` (texte TMN dont les mots portent leurs numéros de Strong : `[mot]{1234}`) ; la liste des livres est dans `i18n/fr/index.json`.
 - En ligne de commande : `node tools/build_interlinear.mjs nwtsty_F.jwpub KJS.jwpub Str_E.jwpub sortie/`.

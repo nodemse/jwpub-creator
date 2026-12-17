@@ -237,20 +237,123 @@ function spanEnd(html, start) {
   return -1;
 }
 
-/** Insère, après le dernier fragment de chaque verset, la ligne interlinéaire fournie par `lineFor(verset)`. */
-export function insertInterlinear(html, book, chapter, lineFor) {
-  const re = new RegExp(`<span id="v${book}-${chapter}-(\\d+)-(\\d+)"[^>]*>`, 'g');
-  const last = new Map(); let m;
-  while ((m = re.exec(html))) last.set(+m[1], m.index);
-  const inserts = [];
-  for (const [v, start] of last) {
-    const html1 = lineFor(v); if (!html1) continue;
-    const end = spanEnd(html, start); if (end < 0) continue;
-    inserts.push([end, `<br/>${html1}<br/>`]);
+// Balises qui ne font pas partie du texte du verset : numéro de verset, appels de note, renvois marginaux…
+const MARKER = /\b(data-vlid|data-fnid|data-mid|data-rel-[a-z]+|data-rel)\b|class="(?:tt|cl|vl|fn|m|tt [a-z]+)\b/;
+const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' };
+const decodeUnit = (u) => {
+  if (u[0] !== '&' || u.length < 3) return u;
+  const n = u.slice(1, -1);
+  if (n[0] === '#') return String.fromCodePoint(n[1] === 'x' || n[1] === 'X' ? parseInt(n.slice(2), 16) : parseInt(n.slice(1), 10));
+  return ENT[n] ?? u;
+};
+
+/** Découpe « [mot]{1234,5} texte… » en morceaux { text, nums|null }. */
+export function parseAlign(str) {
+  const out = []; let last = 0;
+  for (const m of str.matchAll(/\[([^\]]+)\]\{([\d,]+)\}/g)) {
+    if (m.index > last) out.push({ text: str.slice(last, m.index), nums: null });
+    out.push({ text: m[1], nums: m[2].split(',') });
+    last = m.index + m[0].length;
   }
-  inserts.sort((a, b) => b[0] - a[0]);
-  for (const [pos, s] of inserts) html = html.slice(0, pos) + s + html.slice(pos);
-  return { html, count: inserts.length };
+  if (last < str.length) out.push({ text: str.slice(last), nums: null });
+  return out;
+}
+
+/**
+ * Pose les numéros de Strong SUR les mots du texte existant : le HTML de la Bible d’origine n’est pas modifié,
+ * seuls les passages alignés sont enveloppés dans <ruby>mots  <rt><small><a class="xt" …>1234</a> </small></rt></ruby>
+ * (même balisage que l’interlinéaire officiel).
+ *  html       : contenu d’un chapitre (ou d’un verset de la table BibleVerse)
+ *  pieces     : Map numéro de verset -> parseAlign(...)
+ *  linkFor    : (numéro, texte) -> HTML des <a> du <rt>
+ *  rtSmall    : true pour le chapitre (<rt><small>…), false pour BibleVerse (<rt>…)
+ * Renvoie { html, done:Set<verset>, issues[] }.
+ */
+export function annotateVerses(html, pieces, linkFor, { rtSmall = true } = {}) {
+  const toks = html.match(/<[^>]*>|[^<]+/g) || [];
+  // 1) texte de chaque verset : unités (un caractère ou une entité) des nœuds de texte hors marqueurs
+  const stack = []; let skip = 0; const verses = new Map(); let cur = null; const issues = [];
+  toks.forEach((t, ti) => {
+    if (t[0] === '<') {
+      const name = (t.match(/^<\/?([a-zA-Z0-9]+)/) || [])[1]; if (!name) return;
+      const closing = t[1] === '/'; const selfClose = /\/>$/.test(t) || /^<(br|img|hr)\b/i.test(t);
+      if (name.toLowerCase() !== 'span') return;
+      if (!closing) {
+        const idm = t.match(/\bid="v(\d+)-(\d+)-(\d+)(?:-\d+)?"/);
+        const isVerse = !!idm && /class="v"/.test(t);
+        const isMarker = !isVerse && MARKER.test(t);
+        stack.push({ verse: isVerse, marker: isMarker || skip > 0 });
+        if (isVerse) cur = +idm[3];
+        if (isMarker || skip > 0) skip++;
+      } else {
+        const top = stack.pop(); if (!top) return;
+        if (top.marker || skip > 0) skip--;
+        if (top.verse) cur = null;
+      }
+      void selfClose; return;
+    }
+    if (cur == null || skip > 0) return;
+    if (!verses.has(cur)) verses.set(cur, []);
+    verses.get(cur).push({ ti, units: t.match(/&#?\w+;|[\s\S]/g) });
+  });
+  // 2) aligner les morceaux sur ces unités
+  const edits = new Map(); // ti -> [{a,b,html}]
+  const done = new Set();
+  for (const [v, pcs] of pieces) {
+    const nodes = verses.get(v); if (!nodes) { issues.push(`verset ${v} : texte introuvable`); continue; }
+    const units = []; // { ch, ti, k }
+    nodes.forEach((n, ni) => {
+      if (ni > 0) units.push({ ch: ' ', ti: -1, k: -1 });
+      n.units.forEach((u, k) => units.push({ ch: decodeUnit(u), ti: n.ti, k }));
+    });
+    let i = 0, ok = true; const found = [];
+    for (const pc of pcs) {
+      let first = -1, lastEnd = -1;
+      for (const c of pc.text) {
+        if (/\s/.test(c)) { while (i < units.length && /\s/.test(units[i].ch)) i++; continue; }
+        while (i < units.length && /\s/.test(units[i].ch)) i++;
+        if (i >= units.length || units[i].ch !== c) { ok = false; break; }
+        if (first < 0) first = i; i++; lastEnd = i;
+      }
+      if (!ok) break;
+      if (pc.nums && first >= 0) found.push({ pc, first, end: lastEnd });
+    }
+    while (ok && i < units.length && /\s/.test(units[i].ch)) i++;
+    if (!ok || i !== units.length) { issues.push(`verset ${v} : le texte aligné ne correspond pas au texte du chapitre`); continue; }
+    done.add(v);
+    for (const f of found) {
+      // le morceau peut chevaucher un marqueur : le <ruby> est posé sur le plus long fragment contigu
+      const parts = []; let p = null;
+      for (let u = f.first; u < f.end; u++) {
+        const un = units[u]; if (un.ti < 0) { p = null; continue; }
+        if (p && p.ti === un.ti && un.k === p.b) p.b = un.k + 1;
+        else { p = { ti: un.ti, a: un.k, b: un.k + 1 }; parts.push(p); }
+      }
+      if (!parts.length) continue;
+      parts.sort((x, y) => (y.b - y.a) - (x.b - x.a));
+      const best = parts[0];
+      const text = pcs && f.pc.text;
+      (edits.get(best.ti) || edits.set(best.ti, []).get(best.ti)).push({ a: best.a, b: best.b, nums: f.pc.nums, text });
+    }
+  }
+  // 3) réécriture des nœuds de texte touchés
+  const nodeUnits = new Map();
+  for (const nodes of verses.values()) for (const n of nodes) nodeUnits.set(n.ti, n.units);
+  for (const [ti, list] of edits) {
+    const us = nodeUnits.get(ti); list.sort((x, y) => x.a - y.a);
+    let out = '', pos = 0;
+    for (const e of list) {
+      out += us.slice(pos, e.a).join('');
+      let b = e.b; let sp = '';
+      if (us[b] === ' ') { b++; sp = '  '; } // un espace ordinaire suit : il passe dans le mot (comme dans l’interlinéaire officiel)
+      const rt = linkFor(e.nums, e.text);
+      out += `<ruby>${us.slice(e.a, e.b).join('')}${sp}<rt>${rtSmall ? '<small>' + rt + '</small>' : rt}</rt></ruby>`;
+      pos = b;
+    }
+    out += us.slice(pos).join('');
+    toks[ti] = out;
+  }
+  return { html: toks.join(''), done, issues };
 }
 
 const ENC_COLS = {
@@ -264,9 +367,9 @@ const NEW_TITLE = 'La Bible. Traduction du monde nouveau (édition d’étude et
 /**
  * Construit nwtstyi_F.jwpub.
  *  nwt, kjs : publications lues avec readJwpub ; dict : résultat de buildDictionaryFr ;
- *  glosses : { "39": { "1:1": ["Déclaration", …] } } (mots français alignés sur ceux de la KJV).
+ *  align : { "39": { "1:1": "[Déclaration]{4853} : Voici…" } } (mots du texte TMN, avec leurs numéros de Strong).
  */
-export async function buildInterlinear(SQL, nwt, kjs, dict, glosses, { onProgress = () => {}, symbol = 'nwtstyi' } = {}) {
+export async function buildInterlinear(SQL, nwt, kjs, dict, align, { onProgress = () => {}, symbol = 'nwtstyi' } = {}) {
   const db = nwt.db, p0 = nwt.manifest.publication;
   const kNew = await derivePubKey(LANG_F, symbol, p0.year, 0);
   const issues = []; const stats = { verses: 0, words: 0, linked: 0, extracts: 0, chapters: 0 };
@@ -305,67 +408,59 @@ export async function buildInterlinear(SQL, nwt, kjs, dict, glosses, { onProgres
     return id;
   };
 
-  // chapitres traduits
+  // chapitres traduits : les numéros sont posés SUR les mots du texte d’origine (rien d’autre ne change)
   const chapters = q(db, 'SELECT BibleChapterId id, BookNumber b, ChapterNumber c FROM BibleChapter ORDER BY BibleChapterId');
   const paraUpd = db.prepare('UPDATE BibleChapterParagraph SET BeginPosition=?, EndPosition=? WHERE BibleChapterId=? AND ParagraphIndex=?');
-  const pre = new Map(); // chapterId -> html interlinéaire déjà inséré
+  const pre = new Set(); // chapitres déjà réécrits avec la nouvelle clé
   const doneVerses = new Set();
   for (const ch of chapters) {
-    const gl = glosses[String(ch.b)]; if (!gl) continue;
-    const verses = Object.keys(gl).filter((k) => k.startsWith(ch.c + ':')); if (!verses.length) continue;
-    const blob = qa(db, 'SELECT Content FROM BibleChapter WHERE BibleChapterId=?', [ch.id])[0][0];
-    let html = await decryptContent(blob, nwt.key);
-    const lines = new Map(), verseLines = new Map();
-    for (const key of verses) {
+    const al = align[String(ch.b)]; if (!al) continue;
+    const keys = Object.keys(al).filter((k) => k.startsWith(ch.c + ':')); if (!keys.length) continue;
+    const pref = ch.b < 40 ? 'H' : 'G';
+    // contrôle : mêmes numéros que dans l’interlinéaire KJV
+    const pieces = new Map();
+    for (const key of keys) {
       const v = +key.split(':')[1];
+      const pcs = parseAlign(al[key]);
+      const mine = pcs.flatMap((p) => p.nums || []).sort().join(',');
       const segs = kjv.get(`${ch.b}:${ch.c}:${v}`);
-      const fr = gl[key];
       if (!segs) { issues.push(`${ch.b}:${key} absent de l’interlinéaire KJV`); continue; }
-      if (segs.length !== fr.length) { issues.push(`${ch.b}:${key} : ${fr.length} groupes français pour ${segs.length} en anglais — verset ignoré`); continue; }
-      const pref = ch.b < 40 ? 'H' : 'G';
-      // même balisage que l’interlinéaire officiel : <ruby>mot  <rt><small><a …>numéro</a> </small></rt></ruby>
-      let line = '', verseLine = '';
-      for (let i = 0; i < segs.length; i++) {
-        const links = [], linksV = [];
-        for (const n of segs[i].nums) {
-          const code = pref + n; const id = await extractFor(code); const e = dict.index[code];
-          const hot = code === 'H3068' || code === 'H3069' || /Jéhovah/.test(fr[i]) ? ' style="color:#f1a100;"' : '';
-          if (id && e) {
-            const a = `<a class="xt" data-xtid="${id}"${hot} href="jwpub://p/F:${e.meps}/${e.pid}-${e.pid}">${n}</a> `;
-            links.push(a); linksV.push(a); stats.linked++;
-          } else { links.push(n + ' '); linksV.push(n + ' '); }
-        }
-        line += `<ruby>${esc(fr[i])}  <rt><small>${links.join('')}</small></rt></ruby>`;
-        verseLine += `<ruby>${esc(fr[i])}  <rt>${linksV.join('')}</rt></ruby>`;
-        stats.words++;
-      }
-      line = `<span class="interlinear">${line}</span>`;
-      verseLines.set(v, `<br/><small>${verseLine}</small>`);
-      lines.set(v, line); stats.verses++;
+      const ref2 = segs.flatMap((x) => x.nums).sort().join(',');
+      if (mine !== ref2) { issues.push(`${ch.b}:${key} : numéros différents de la KJV — verset ignoré`); continue; }
+      pieces.set(v, pcs);
     }
-    const res = insertInterlinear(html, ch.b, ch.c, (v) => lines.get(v));
-    html = res.html;
+    // extraits de dictionnaire nécessaires à ce chapitre
+    const idOf = new Map();
+    for (const pcs of pieces.values()) for (const p of pcs) for (const n of p.nums || []) if (!idOf.has(n)) idOf.set(n, await extractFor(pref + n));
+    const linkFor = (nums, text) => nums.map((n) => {
+      const code = pref + n; const id = idOf.get(n); const e = dict.index[code];
+      const hot = n === '3068' || n === '3069' || /Jéhovah/.test(text) ? ' style="color:#f1a100;"' : '';
+      stats.linked++;
+      return id && e ? `<a class="xt" data-xtid="${id}"${hot} href="jwpub://p/F:${e.meps}/${e.pid}-${e.pid}">${n}</a> ` : n + ' ';
+    }).join('');
+    const blob = qa(db, 'SELECT Content FROM BibleChapter WHERE BibleChapterId=?', [ch.id])[0][0];
+    const res = await decryptContent(blob, nwt.key).then((h) => annotateVerses(h, pieces, linkFor, { rtSmall: true }));
+    for (const m of res.issues) issues.push(`${ch.b}:${ch.c} ${m}`);
+    const html = res.html;
+    stats.verses += res.done.size;
     // DocumentExtract : un lien d’extrait par paragraphe du livre concerné
     const bookDoc = bookDocs[ch.b - 1];
-    const paraOf = new Map(); // verset -> pid du paragraphe qui porte la ligne
     for (const m of html.matchAll(/<p\b[^>]*\bdata-pid="(\d+)"[^>]*>[\s\S]*?<\/p>/g)) {
       const seen = new Set();
-      for (const k of m[0].matchAll(/<span class="interlinear">[\s\S]*?<\/span>/g)) {
-        for (const x of k[0].matchAll(/data-xtid="(\d+)"/g)) if (!seen.has(x[1])) { seen.add(x[1]); insDocExt.run([bookDoc, +x[1], +m[1], +m[1]]); }
-      }
+      for (const x of m[0].matchAll(/data-xtid="(\d+)"/g)) if (!seen.has(x[1])) { seen.add(x[1]); insDocExt.run([bookDoc, +x[1], +m[1], +m[1]]); }
     }
     db.run('UPDATE BibleChapter SET Content=? WHERE BibleChapterId=?', [await encryptContent(html, kNew), ch.id]);
-    pre.set(ch.id, true);
-    // export dans BibleVerse : chaque verset traduit reçoit aussi sa ligne interlinéaire
-    if (verseLines.size) {
-      const rows = qa(db, 'SELECT BibleVerseId, Content FROM BibleVerse WHERE BibleVerseId BETWEEN (SELECT FirstVerseId FROM BibleChapter WHERE BibleChapterId=?) AND (SELECT LastVerseId FROM BibleChapter WHERE BibleChapterId=?) AND Content IS NOT NULL', [ch.id, ch.id]);
-      for (const [vid, vb] of rows) {
-        const vh = await decryptContent(vb, nwt.key);
-        const vm = vh.match(/id="v\d+-\d+-(\d+)"/); const vl = vm && verseLines.get(+vm[1]); if (!vl) continue;
-        const endSpan = vh.lastIndexOf('</span>') + 7;
-        db.run('UPDATE BibleVerse SET Content=? WHERE BibleVerseId=?', [await encryptContent(vh.slice(0, endSpan) + vl + vh.slice(endSpan), kNew), vid]);
-        doneVerses.add(vid);
-      }
+    pre.add(ch.id);
+    // export dans BibleVerse : le texte de chaque verset reçoit aussi les numéros
+    const rows = qa(db, 'SELECT BibleVerseId, Content FROM BibleVerse WHERE BibleVerseId BETWEEN (SELECT FirstVerseId FROM BibleChapter WHERE BibleChapterId=?) AND (SELECT LastVerseId FROM BibleChapter WHERE BibleChapterId=?) AND Content IS NOT NULL', [ch.id, ch.id]);
+    for (const [vid, vb] of rows) {
+      const vh = await decryptContent(vb, nwt.key);
+      const vm = vh.match(/id="v\d+-\d+-(\d+)"/); const pc = vm && res.done.has(+vm[1]) && pieces.get(+vm[1]); if (!pc) continue;
+      const r2 = annotateVerses(vh, new Map([[+vm[1], pc]]), linkFor, { rtSmall: false });
+      for (const m of r2.issues) issues.push(`BibleVerse ${vid} ${m}`);
+      if (!r2.done.size) continue;
+      db.run('UPDATE BibleVerse SET Content=? WHERE BibleVerseId=?', [await encryptContent(r2.html, kNew), vid]);
+      doneVerses.add(vid);
     }
     for (const s of paragraphSpans(html)) paraUpd.run([s.begin, s.end, ch.id, s.pid]);
     stats.chapters++;

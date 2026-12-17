@@ -15,9 +15,9 @@ const [nwtPath, kjsPath, strPath, outDir] = process.argv.slice(2);
 if (!outDir) { console.error('Usage : node tools/build_interlinear.mjs nwtsty_F.jwpub KJS.jwpub Str_E.jwpub sortie/'); process.exit(1); }
 fs.mkdirSync(outDir, { recursive: true });
 const tr = JSON.parse(fs.readFileSync(path.join(root, 'i18n/fr/strong.json'), 'utf8'));
-const glosses = {};
+const align = {};
 for (const f of fs.readdirSync(path.join(root, 'i18n/fr'))) {
-  const m = f.match(/^glosses_(\d+)\.json$/); if (m) glosses[m[1]] = JSON.parse(fs.readFileSync(path.join(root, 'i18n/fr', f), 'utf8'));
+  const m = f.match(/^align_(\d+)\.json$/); if (m) align[m[1]] = JSON.parse(fs.readFileSync(path.join(root, 'i18n/fr', f), 'utf8'));
 }
 const log = (s) => console.log(s);
 log('Dictionnaire…');
@@ -27,7 +27,7 @@ log(`  ${dict.fileName} : ${dict.stats.translated}/${dict.stats.entries} entrée
 log('Bible interlinéaire…');
 const nwt = await readJwpub(SQL, fs.readFileSync(nwtPath));
 const kjs = await readJwpub(SQL, fs.readFileSync(kjsPath));
-const res = await buildInterlinear(SQL, nwt, kjs, dict, glosses, { onProgress: () => {} });
+const res = await buildInterlinear(SQL, nwt, kjs, dict, align, { onProgress: () => {} });
 fs.writeFileSync(path.join(outDir, res.fileName), res.jwpub);
 log(`  ${res.fileName} : ${JSON.stringify(res.stats)}`);
 for (const i of res.issues) log('  ! ' + i);
