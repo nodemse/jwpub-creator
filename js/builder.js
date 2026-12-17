@@ -276,12 +276,15 @@ export async function buildJwpub(project, media, opts) {
   };
   walk(menu, -1);
 
-  // couverture / vignettes du catalogue (lignes Multimedia non liées à un document)
+  // couverture / vignettes (lignes Multimedia rattachées au document dont l'identifiant MEPS commence le nom du fichier, comme l'officiel)
   for (const [name, mf] of media) {
     if (mm.has(name) || !manifestImageType(name)) continue;
-    const sz = imageSize(mf.bytes);
-    run(`INSERT INTO Multimedia (DataType, MajorType, MinorType, Width, Height, MimeType, Label, Caption, CreditLine, CategoryType, FilePath, MepsLanguageIndex, IssueTagNumber, SuppressZoom) VALUES (0, 1, 1, ?, ?, ?, ?, '', '', ?, ?, ?, 0, 0)`,
-      [mf.width || sz?.width || null, mf.height || sz?.height || null, mf.mime, mf.label || meta.title, mf.categoryType ?? 8, name, name.includes('_univ_') ? null : meta.mepsLanguageIndex]);
+    if (/-\d+x\d+\.[a-z]+$/i.test(name)) continue; // variantes de taille (-120x120…) : fichiers seulement
+    const sz = imageSize(mf.bytes); const cat = name.includes('_cvr') ? 15 : name.includes('_sqr') ? 9 : (mf.categoryType ?? 8);
+    const id = run(`INSERT INTO Multimedia (DataType, MajorType, MinorType, Width, Height, MimeType, Label, Caption, CreditLine, CategoryType, FilePath, MepsLanguageIndex, IssueTagNumber, SuppressZoom) VALUES (0, 1, 1, ?, ?, ?, ?, '', '', ?, ?, ?, 0, 0)`,
+      [mf.width || sz?.width || null, mf.height || sz?.height || null, mf.mime, mf.label || meta.title, cat, name, name.includes('_univ_') ? null : meta.mepsLanguageIndex]);
+    const lead = /^(\d+)_/.exec(name); const di = lead ? mepsIds.indexOf(+lead[1]) : -1;
+    if (di >= 0) run('INSERT INTO DocumentMultimedia (DocumentId, MultimediaId, BeginParagraphOrdinal, EndParagraphOrdinal) VALUES (?, ?, ?, ?)', [di, id, cat === 15 ? 1 : null, cat === 15 ? 1 : null]);
   }
 
   // ---------------------------------------------------------------------------------------------------- index de recherche

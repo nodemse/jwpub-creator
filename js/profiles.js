@@ -23,6 +23,15 @@ export function weekLabel(a, b, loc = 'fr') {
   return a.getMonth() === b.getMonth() ? `${fmtDay(a, loc)}-${fmtDay(b, loc)}\u00a0${ma}` : `${fmtDay(a, loc)}\u00a0${ma}-${fmtDay(b, loc)}\u00a0${mb}`;
 }
 
+/** Période d'une semaine, en majuscules, comme l'en-tête des articles d'étude : « 7-13 DÉCEMBRE 2026 » ou « 28 DÉCEMBRE 2026 – 3 JANVIER 2027 ». */
+export function weekRange(a, b, loc = 'fr') {
+  const ma = monthName(a.getMonth(), a.getFullYear(), loc), mb = monthName(b.getMonth(), b.getFullYear(), loc);
+  const t = a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() ? `${fmtDay(a, loc)}-${fmtDay(b, loc)}\u00a0${ma}\u00a0${a.getFullYear()}`
+    : a.getFullYear() === b.getFullYear() ? `${fmtDay(a, loc)}\u00a0${ma} – ${fmtDay(b, loc)}\u00a0${mb}\u00a0${b.getFullYear()}`
+    : `${fmtDay(a, loc)}\u00a0${ma}\u00a0${a.getFullYear()} – ${fmtDay(b, loc)}\u00a0${mb}\u00a0${b.getFullYear()}`;
+  return t.toUpperCase();
+}
+
 // ------------------------------------------------------------------------------------------------ gabarits : Cahier Vie et ministère
 const SEC = {
   gem: { icon: 'dc-icon--gem', bg: 'teal-600', fg: 'teal-700', mv: '8', title: 'JOYAUX DE LA PAROLE DE DIEU' },
@@ -51,15 +60,38 @@ ${mwbPart('sheep', 8, 'Étude biblique de l’assemblée', 30, 'Livre, chapitre,
 </div>`;
 
 // ------------------------------------------------------------------------------------------------ gabarits : Tour de Garde
-export const wtStudy = (title, week, theme = 'Texte thème') => `<header>
-<div class="dc-bleedToArticleEdge dc-paddingToContentEdge du-bgColor--coral-500 du-padding-vertical--2"><p class="contextTtl du-color--white"><strong>${e(week)}</strong></p></div>
-<p class="contextTtl"><strong>ÉTUDE 1</strong></p>
+export const wtSong = (n = 0, t = 'Titre du cantique') => `<div class="du-color--textSubdued du-margin-vertical--8"><p class="pubRefs"><strong>CANTIQUE ${n}</strong> ${e(t)}</p></div>`;
+export const wtBrief = (t = 'Résumé de l’article.') => `<div class="du-color--textSubdued du-borderStyle-inlineStart--solid du-borderWidth--2 du-borderColor--coral-500 du-margin-vertical--8 du-margin-children--0 du-padding-inlineStart--4 du-padding-vertical--1"><p class="pubRefs"><strong>EN BREF</strong></p><p class="pubRefs">${t}</p></div>`;
+/** Article d'étude : même balisage qu'un article officiel (en-tête daté, cantique, titre, texte thème, « En bref », corps, encadré de révision, cantique final). */
+export const wtStudy = (title, dates, theme = 'Texte thème', ref = '<a class="b" href="jwpub://b/NWTR/43:17:17-43:17:17">JEAN 17:17</a>') => `<header>
+<div class="dc-bleedToArticleEdge dc-paddingToContentEdge du-bgColor--coral-500 du-padding-vertical--2"><p class="contextTtl du-color--white"><strong>${e(dates)}</strong></p></div>
+${wtSong(0, 'Titre du cantique')}
 <h1 class="du-color--coolGray-700 du-margin-top--8"><strong>${e(title)}</strong></h1>
 </header>
-<div class="du-color--textSubdued du-margin-vertical--8"><p class="themeScrp"><strong>CANTIQUE 0</strong> …</p><p class="themeScrp"><em>« ${e(theme)} »</em> (Jean 17:17).</p></div>
+<div class="du-color--textSubdued du-margin-vertical--8"><p class="themeScrp"><em>« ${e(theme)} »</em> (${ref}).</p></div>
+${wtBrief()}
 <div class="bodyTxt">
 <p class="qu"><strong>1.</strong> Première question d’étude ?</p>
 <p><span class="parNum"></span>Premier paragraphe d’étude.</p>
+</div>
+${wtReview()}
+${wtSong(0, 'Titre du cantique')}`;
+export const wtReview = (qs = ['Première question de révision ?', 'Deuxième question de révision ?']) => `<div class="blockTeach dc-ttClassStyle--unset"><aside><div class="boxTtl dc-ttClassStyle--unset du-borderStyle-top--solid du-borderColor--coral-500 du-borderWidth--2 du-margin-top--6 du-margin-children-vertical--6"><h2><strong>QUE RÉPONDRAIS-TU ?</strong></h2></div>
+<div class="boxContent dc-ttClassStyle--unset"><ul>${qs.map((q) => `<li><p>  ${q}</p>\n</li>`).join('\n')}
+</ul>
+</div>
+</aside></div>`;
+export const wtBox = (title = 'Titre de l’encadré', color = 'cyan-600') => `<div class="boxSupplement du-borderStyle-top--solid du-borderWidth--10 du-borderColor--${color}"><aside><div class="boxTtl du-color--coolGray-700"><h2><strong>${e(title)}</strong></h2></div>
+<div class="boxContent"><p>Texte de l’encadré.</p>
+</div>
+</aside></div>`;
+export const wtFigure = (file = 'image.jpg', alt = 'Description de l’illustration.', caption = 'Légende de l’illustration (voir paragraphe 1).') => `<div class="du-margin-top--8"><figure><img src="jwpub-media://${file}" data-jw-media="${file}" alt="${e(alt)}"><figcaption class="figcaption"><p>${e(caption)}</p></figcaption></figure></div>
+<hr class="du-width--oneQuarter du-borderColor--coral-500 du-borderWidth--2 du-margin-top--0 du-margin-bottom--8">`;
+export const wtToc = (entries) => `<header>
+<h1 class="featureTtl"><strong>Sommaire</strong></h1>
+</header>
+<div class="groupTOC"><h2><strong>DANS CE NUMÉRO</strong></h2>
+${entries.join('\n')}
 </div>`;
 
 // ------------------------------------------------------------------------------------------------ gabarits : Bible
@@ -108,13 +140,14 @@ export const PROFILES = [
     meta: { publicationType: 'Watchtower', categorySymbol: 'w', fileSymbol: 'w', symbolBase: 'w', title: 'La Tour de Garde annonce le Royaume de Jéhovah (étude)' }, fields: ['month'],
     skeleton(meta, o) {
       const loc = locale(); const month0 = (o.month ?? 0); const weeks = mondays(meta.year, month0, 1);
-      const cover = doc('Couverture', '39', `<header>\n<h1 class="coverTtl"><strong>${e(meta.shortTitle.toUpperCase())}</strong></h1>\n<p class="coverSubtitle">${e(monthName(month0, meta.year, loc).toUpperCase() + ' ' + meta.year)}</p>\n</header>`);
-      const toc = doc('Sommaire', '68', `<header>\n<h1><strong>SOMMAIRE</strong></h1>\n</header>\n<div class="bodyTxt">\n<p>…</p>\n</div>`);
-      const arts = weeks.slice(0, 5).map(([a, b], i) => doc(`Article d’étude ${i + 1}`, '40', wtStudy(`Article d’étude ${i + 1}`, `SEMAINE DU ${weekLabel(a, b, loc).toUpperCase()}`).replace('ÉTUDE 1', `ÉTUDE ${i + 1}`)));
+      const mName = monthName(month0, meta.year, loc).toUpperCase() + ' ' + meta.year;
+      const cover = doc('Couverture', '39', `<header>\n<h1 class="coverTtl"><strong>${e(meta.shortTitle)}</strong></h1>\n<h2><strong>${e(mName)}</strong></h2>\n</header>\n<div class="copyrightInfo"><p class="st">© ${meta.year} Watch Tower Bible and Tract Society of Pennsylvania</p>\n</div>\n<div class="bodyTxt">\n<p class="sn"><strong>Ce document ne peut être vendu. Sa diffusion s’inscrit dans le cadre d’une œuvre mondiale d’enseignement biblique rendue possible par des offrandes volontaires.</strong></p>\n<p class="sn">Sauf indication contraire, les citations de la Bible sont tirées de la version en français moderne <em>La Bible. Traduction du monde nouveau</em>.</p>\n</div>`, { subtitle: mName });
+      const arts = weeks.slice(0, 5).map(([a, b], i) => { const rng = weekRange(a, b, loc); return doc(`Article d’étude ${i + 1}`, '40', wtStudy(`Article d’étude ${i + 1}`, rng), { contextTitle: rng }); });
+      const toc = doc('Sommaire', '68', wtToc(arts.flatMap((d, i) => [`<h3>Article d’étude (${weekLabel(weeks[i][0], weeks[i][1], loc)})</h3>`, `<p class="se"> ${6 * (i + 1)}  <a class="it" data-jw-doc="${d.id}"><strong>${e(d.title)}</strong></a></p>`])), { featureTitle: 'Sommaire' });
       return { docs: [cover, toc, ...arts], menu: [{ id: uid(), title: meta.shortTitle, children: [item('Couverture', cover), item('Sommaire', toc), ...arts.map((d) => item(d.title, d))] }] };
     },
-    insert: [iconify('Question d’étude', '<p class="qu"><strong>1.</strong> Question d’étude ?</p>', 'edit'), iconify('Paragraphe numéroté', '<p><span class="parNum"></span>Texte du paragraphe.</p>', 'type'), iconify('Cantique', '<p class="themeScrp"><strong>CANTIQUE 0</strong> …</p>', 'list'), iconify('Encadré de révision', boxHtml('RÉVISION'), 'box'), iconify('« Peux-tu expliquer… ? »', '<div class="du-color--textSubdued du-margin-vertical--8"><p class="pubRefs"><strong>PEUX-TU EXPLIQUER… ?</strong></p><ul><li><p>Question ?</p></li></ul></div>', 'layers')],
-    actions: [{ label: 'Ajouter un article d’étude', run: () => addDocOfKind('40', 'Article d’étude', wtStudy('Titre de l’article', 'SEMAINE DU … AU …')) }, { label: 'Ajouter un article (histoire, jeunes…)', run: () => addDocOfKind('11', 'Article') }, { label: 'Ajouter un encadré / chronique', run: () => addDocOfKind('10', 'Chronique') }, { label: 'Remplir les semaines du mois', run: fillWeeks }],
+    insert: [iconify('Question d’étude', '<p class="qu"><strong>1.</strong> Question d’étude ?</p>', 'edit'), iconify('Paragraphe numéroté', '<p><span class="parNum"></span>Texte du paragraphe.</p>', 'type'), iconify('Cantique', wtSong(), 'list'), iconify('Encadré « Que répondrais-tu ? »', wtReview(), 'box'), iconify('Encadré (information)', wtBox(), 'box'), iconify('Illustration avec légende', wtFigure(), 'image'), iconify('« En bref »', wtBrief(), 'layers'), iconify('Intertitre', '<h2 class="du-color--coolGray-700 du-textAlign--center"><strong>INTERTITRE</strong></h2>', 'type')],
+    actions: [{ label: 'Ajouter un article d’étude', run: () => addDocOfKind('40', 'Article d’étude', wtStudy('Titre de l’article', '… – … 2027')) }, { label: 'Ajouter un article (histoire, jeunes…)', run: () => addDocOfKind('11', 'Article') }, { label: 'Ajouter un encadré / chronique', run: () => addDocOfKind('10', 'Chronique') }, { label: 'Remplir les semaines du mois', run: fillWeeks }],
   },
   {
     id: 'mwb', em: '📅', label: 'Cahier Vie et ministère', desc: 'Une semaine = un document avec les trois sections (Joyaux, Applique-toi, Vie chrétienne).',
@@ -184,7 +217,7 @@ function addChapter(kind, label) {
 function addGroup(title) { tab().children.push(group(title)); refresh(); }
 function fillWeeks() {
   const m = S.project.meta; const month0 = Math.max(0, +String(m.issueTagNumber).slice(4, 6) - 1); const weeks = mondays(m.year, month0, 1); const loc = locale();
-  const studies = S.project.docs.filter((d) => d.kind === '40'); studies.forEach((d, i) => { const w = weeks[i]; if (!w) return; d.html = d.html.replace(/(<p class="contextTtl du-color--white"><strong>)[^<]*(<\/strong>)/, `$1SEMAINE DU ${weekLabel(w[0], w[1], loc).toUpperCase()}$2`); });
+  const studies = S.project.docs.filter((d) => d.kind === '40'); studies.forEach((d, i) => { const w = weeks[i]; if (!w) return; const rng = weekRange(w[0], w[1], loc); d.contextTitle = rng; d.html = d.html.replace(/(<p class="contextTtl du-color--white"><strong>)[^<]*(<\/strong>)/, `$1${rng}$2`); });
   refresh(); import('./project.js').then((p) => p.loadDoc());
 }
 function genWeeks() {

@@ -64,6 +64,7 @@ export function processDocument(rawHtml, ctx, docTitle = '') {
     for (const a of [...e.attributes]) if (a.name.startsWith('data-editor')) e.removeAttribute(a.name);
     [...e.classList].filter((c) => c.startsWith('ed-')).forEach((c) => e.classList.remove(c));
     if (e.hasAttribute('class') && !e.classList.length) e.removeAttribute('class');
+    if (e.getAttribute('style') === '') e.removeAttribute('style');
   });
   frag.querySelectorAll('textarea').forEach((t) => { t.textContent = ''; });
   const zw = (n) => n.childNodes.forEach((c) => (c.nodeType === 3 ? (c.data = c.data.replace(/\u200b/g, '')) : zw(c)));
@@ -120,6 +121,12 @@ export function processDocument(rawHtml, ctx, docTitle = '') {
 
   if (parser) autoLinkBible(frag, parser, bibleVersion);
 
+  // -- champs « Ta réponse » (comme les publications officielles) : après chaque question d'étude et chaque ligne d'un encadré de révision
+  const mkGen = () => { const d = document.createElement('div'); d.className = 'gen-field'; d.innerHTML = '\n<label class="dc-screenReaderText">Ta réponse</label>\n<textarea class="du-color--textSubdued du-fontSize--baseMinus1"></textarea>\n'; return d; };
+  const needsGen = (el) => !(el.nextElementSibling && el.nextElementSibling.classList.contains('gen-field'));
+  frag.querySelectorAll('p.qu').forEach((q) => { if (needsGen(q)) q.after(document.createTextNode('\n'), mkGen()); });
+  frag.querySelectorAll('.blockTeach li > p').forEach((q) => { if (needsGen(q)) q.after(document.createTextNode('\n'), mkGen()); });
+
   // -- identifiants de paragraphes (p1, p2…) dans l'ordre du document
   let pid = 0; const pidEls = [];
   const walk = (node, under) => {
@@ -138,12 +145,17 @@ export function processDocument(rawHtml, ctx, docTitle = '') {
     const s = p.querySelector(':scope > span.parNum');
     if (!s) return;
     pnum++;
-    s.setAttribute('data-pnum', pnum); s.innerHTML = `<strong>${pnum}</strong> `;
+    s.setAttribute('data-pnum', pnum); s.removeAttribute('style');
+    s.innerHTML = pnum === 1 ? '' : `<strong><sup>${pnum}</sup></strong>`;
+    const nx = s.nextSibling;
+    if (pnum === 1) { if (nx && nx.nodeType === 3) nx.data = nx.data.replace(/^\s+/, ''); }
+    else if (nx && nx.nodeType === 3) nx.data = ' ' + nx.data.replace(/^\s+/, ''); else s.after(document.createTextNode(' '));
     numToPid.set(pnum, pidOf(p)); p.removeAttribute('data-rel-pid');
   });
   const questions = []; const rel = new Map(); let qi = 0;
   frag.querySelectorAll('p.qu').forEach((q) => {
-    const m = /^\s*(\d+)\s*(?:[-–]\s*(\d+))?\s*\./.exec(q.textContent);
+    const f0 = q.firstChild; if (f0 && f0.nodeType === 1) q.insertBefore(document.createTextNode(' '), f0); else if (f0 && f0.nodeType === 3 && !/^\s/.test(f0.data)) f0.data = ' ' + f0.data;
+    const m = /^\s*(\d+)\s*(?:[-–,]\s*(\d+))?\s*\./.exec(q.textContent);
     if (!m) { issues.push({ doc: docTitle, msg: 'Question sans numéro (« 1. Texte… ») : non reliée à un paragraphe.' }); return; }
     const a = +m[1], b = m[2] ? +m[2] : a, target = numToPid.get(a);
     if (target == null) { issues.push({ doc: docTitle, msg: `La question « ${m[0].trim()} » ne correspond à aucun paragraphe numéroté.` }); return; }
@@ -202,9 +214,14 @@ export function processDocument(rawHtml, ctx, docTitle = '') {
   }
 
   // -- médias
+  frag.querySelectorAll('[data-jw-media]').forEach((x) => x.removeAttribute('data-jw-media'));
   const mediaUses = [...frag.querySelectorAll('img')].map((img) => {
     const fig = img.closest('figure'); const cap = fig?.querySelector('figcaption p');
-    return { fileName: (img.getAttribute('src') || '').replace('jwpub-media://', ''), alt: img.getAttribute('alt') || '', captionText: cap ? cap.textContent.trim() : '', captionHtml: cap ? fix(cap.outerHTML) : null, pid: cap ? pidOf(cap) : null };
+    // comme les publications officielles : l'illustration est rattachée au paragraphe qui la précède (sinon au premier du document)
+    let wrap = fig || img; if (wrap.parentElement && wrap.parentElement.tagName === 'DIV' && wrap.parentElement.firstElementChild === wrap) wrap = wrap.parentElement;
+    let prev = wrap.previousElementSibling; while (prev && !prev.getAttribute('data-pid')) prev = prev.previousElementSibling;
+    const anchor = prev || frag.querySelector('[data-pid]');
+    return { fileName: (img.getAttribute('src') || '').replace('jwpub-media://', ''), alt: img.getAttribute('alt') || '', captionText: cap ? cap.textContent.trim() : '', captionHtml: cap ? fix(cap.outerHTML) : null, pid: anchor ? +anchor.getAttribute('data-pid') : (cap ? pidOf(cap) : null) };
   });
 
   // -- contenu des notes pour la table Footnote
@@ -218,6 +235,24 @@ export function processDocument(rawHtml, ctx, docTitle = '') {
     clone.classList.add('fcc');
     clone.querySelectorAll('p').forEach((p) => { p.innerHTML = p.innerHTML.replace(/^\s+/, ''); });
     footnotes.push({ index: idx, pid: pidOf(call), html: fix(clone.outerHTML) });
+  }
+
+  // -- ordre des attributs des liens, comme les publications officielles
+  const reorder = (a, order) => { const at = new Map([...a.attributes].map((x) => [x.name, x.value])); [...at.keys()].forEach((k) => a.removeAttribute(k)); order.forEach((k) => { if (at.has(k)) a.setAttribute(k, at.get(k)); at.delete(k); }); at.forEach((v, k) => a.setAttribute(k, v)); };
+  frag.querySelectorAll('a').forEach((a) => {
+    if (a.classList.contains('b')) reorder(a, ['href', 'data-bid', 'class']);
+    else if (a.classList.contains('xt')) reorder(a, ['class', 'data-xtid', 'href']);
+    else if (a.classList.contains('it')) reorder(a, ['class', 'href']);
+  });
+  // -- identifiants des blocs de mise en forme (ttN), des illustrations (fN) et des champs de réponse
+  { let tt = 0, fi = 0, ta = 0;
+    frag.querySelectorAll('div').forEach((d) => {
+      if (d.classList.contains('gen-field')) {
+        ta++; const lab = d.querySelector('label'), tx = d.querySelector('textarea'); const a1 = (tt += 2), a2 = (tt += 2);
+        if (lab && tx) { lab.id = `tt${a1}`; tx.id = `tt${a2}`; lab.setAttribute('for', tx.id); tx.setAttribute('name', `textarea-${ta}`); }
+      } else if (!d.id && d.firstElementChild?.tagName === 'FIGURE') d.id = `f${++fi}`;
+      else if (!d.id && /(^|\s)(du|dc)-/.test(d.className) && !/(boxSupplement|boxTtl|boxContent|blockTeach|fn-ref)/.test(d.className)) d.id = `tt${tt += 2}`;
+    });
   }
 
   // -- sérialisation finale + positions d'octets

@@ -21,9 +21,9 @@ export async function readPub(bytes, SQL) {
     const meta = { symbol: P.Symbol, year: P.Year, issueTag: Number(P.IssueTagNumber) || 0, langIndex: P.MepsLanguageIndex, title: P.Title, shortTitle: P.ShortTitle || P.Title, refTitle: P.ReferenceTitle || P.Title, pubType: P.PublicationType, cat: P.PublicationCategorySymbol, type: P.Type };
     const key = await derivePubKey(meta.langIndex, meta.symbol, meta.year, meta.issueTag);
     const docs = [];
-    for (const r of objs(db, 'SELECT DocumentId, MepsDocumentId, Class, Title, TocTitle, ContextTitle, Content FROM Document ORDER BY DocumentId')) {
+    for (const r of objs(db, 'SELECT DocumentId, MepsDocumentId, Class, Title, TocTitle, ContextTitle, FirstPageNumber, LastPageNumber, Content FROM Document ORDER BY DocumentId')) {
       if (!r.Content) continue;
-      docs.push({ id: r.DocumentId, mepsId: r.MepsDocumentId, cls: r.Class, title: (r.Title || r.TocTitle || '').replace(/<[^>]+>/g, ''), context: r.ContextTitle || '', html: await decryptContent(r.Content, key) });
+      docs.push({ id: r.DocumentId, mepsId: r.MepsDocumentId, cls: r.Class, title: (r.Title || r.TocTitle || '').replace(/<[^>]+>/g, ''), context: r.ContextTitle || '', first: r.FirstPageNumber || null, last: r.LastPageNumber || null, html: await decryptContent(r.Content, key) });
     }
     // Bible : versets (si la publication en contient)
     let bible = null;
@@ -63,12 +63,20 @@ function footnotesFor(root, scope) {
   const divs = ids.map((id) => root.querySelector(`div.fn-ref[data-fnid="${id}"]`)).filter(Boolean);
   return divs.length ? `<div class="groupFootnote">${divs.map((d) => cleanNode(d.cloneNode(true)).outerHTML).join('\n')}</div>` : '';
 }
+/** Référence affichée d'un document entier, comme les publications : « sjj cant. 46 », « yp2 p. 289-296 »… */
+function wholeLoc(m, doc) {
+  const sym = `${m.symbol}${m.issueTag ? ' ' + String(m.issueTag).slice(0, 6) : ''}`;
+  const song = /CANTIQUE\s+(\d+)/i.exec(doc.context || '') || (String(doc.cls) === '31' && /(\d+)/.exec(doc.context || ''));
+  if (song) return `${sym} cant. ${song[1]}`;
+  if (doc.first) return `${sym} p. ${doc.first}${doc.last && doc.last !== doc.first ? '-' + doc.last : ''}`;
+  return `${sym} — ${doc.title}`.slice(0, 80);
+}
 /** Passage choisi -> { html, loc, lo, hi, whole }. Aucun paragraphe sélectionné = document entier. */
-function buildPassage(root, picked, lo, hi, m, doc) {
+export function buildPassage(root, picked, lo, hi, m, doc) {
   if (!picked.length) {
     const c = cleanNode(root.cloneNode(true)); c.querySelectorAll('.groupFootnote').forEach((x) => x.remove());
     const fn = footnotesFor(root, root);
-    return { html: c.innerHTML.trim() + (fn ? '\n' + fn : ''), lo: '', hi: '', whole: true, loc: `${m.symbol}${m.issueTag ? ' ' + String(m.issueTag).slice(0, 6) : ''} — ${doc.title}`.slice(0, 80) };
+    return { html: c.innerHTML.trim() + (fn ? '\n' + fn : ''), lo: '', hi: '', whole: true, loc: wholeLoc(m, doc) };
   }
   const holder = document.createElement('div'); picked.forEach((el) => holder.append(cleanNode(el.cloneNode(true))));
   const fn = footnotesFor(root, holder);
