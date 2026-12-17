@@ -4,7 +4,12 @@ import { mimeFor, imageSize } from './builder.js';
 
 const utf8 = new TextDecoder();
 
-export async function importJwpub(file, SQL) {
+const rowsOf = (db, sql) => { const r = db.exec(sql)[0]; return r ? r.values : []; };
+const objs = (db, sql) => { const r = db.exec(sql)[0]; return r ? r.values.map((v) => Object.fromEntries(r.columns.map((c, i) => [c, v[i]]))) : []; };
+const uid = () => crypto.randomUUID();
+
+/** Ouvre un .jwpub : renvoie un projet complet {meta, docs, menu, extracts, media} que l'on peut modifier puis régénérer. */
+export async function importJwpub(file, SQL, meps = null) {
   const buf = new Uint8Array(await file.arrayBuffer());
   const top = fflate.unzipSync(buf);
   if (!top['manifest.json'] || !top['contents']) throw new Error('Ce fichier n’est pas une publication .jwpub (manifest.json ou contents manquant).');
@@ -14,38 +19,83 @@ export async function importJwpub(file, SQL) {
   if (!dbName) throw new Error('Aucune base de données dans cette publication.');
   const db = new SQL.Database(inner[dbName]);
   try {
-    const p = db.exec('SELECT Title, ShortTitle, Symbol, Year, MepsLanguageIndex, IssueTagNumber, PublicationType, PublicationCategorySymbol, BibleVersionForCitations, MepsBuildNumber FROM Publication')[0].values[0];
-    const langSym = (manifest.name || '').replace(/\.jwpub$/i, '').split('_').slice(1).join('_') || 'F';
-    const meta = { title: p[0], shortTitle: p[1] || p[0], symbol: p[2], year: p[3], mepsLanguageIndex: p[4], languageSymbol: langSym, issueTagNumber: Number(p[5]) || 0, publicationType: p[6] || 'Book', categorySymbol: p[7] || 'bk', bibleVersion: p[8] || 'NWTR', mepsBuildNumber: p[9] || 14563 };
+    const P = objs(db, 'SELECT * FROM Publication')[0];
+    const mp = manifest.publication || {};
+    const langSym = meps?.language(P.MepsLanguageIndex)?.symbol || (manifest.name || '').replace(/\.jwpub$/i, '').split('_')[1] || 'F';
+    const attrs = rowsOf(db, 'SELECT Attribute FROM PublicationAttribute').map((r) => r[0]);
+    const ipr = objs(db, 'SELECT * FROM PublicationIssueProperty')[0];
+    const meta = {
+      title: P.Title, shortTitle: P.ShortTitle || P.Title, displayTitle: P.DisplayTitle, referenceTitle: P.ReferenceTitle, undatedReferenceTitle: P.UndatedReferenceTitle,
+      symbol: P.Symbol, undatedSymbol: P.UndatedSymbol, uniqueSymbol: P.UniqueSymbol, englishSymbol: P.EnglishSymbol, uniqueEnglishSymbol: P.UniqueEnglishSymbol,
+      year: P.Year, mepsLanguageIndex: P.MepsLanguageIndex, languageSymbol: langSym, issueTagNumber: Number(P.IssueTagNumber) || 0, issueNumber: P.IssueNumber || 0, variation: P.Variation || '', volumeNumber: P.VolumeNumber || 0,
+      publicationType: P.PublicationType || 'Book', categorySymbol: P.PublicationCategorySymbol || 'bk', attributes: attrs, bibleVersion: P.BibleVersionForCitations || 'NWTR', mepsBuildNumber: P.MepsBuildNumber || 14563,
+      hasChapterNumbers: !!P.HasPublicationChapterNumbers, hasSectionNumbers: !!P.HasPublicationSectionNumbers,
+      issueProperties: ipr ? { title: ipr.Title, undatedTitle: ipr.UndatedTitle, coverTitle: ipr.CoverTitle, symbol: ipr.Symbol, undatedSymbol: ipr.UndatedSymbol } : null,
+    };
     const key = await derivePubKey(meta.mepsLanguageIndex, meta.symbol, meta.year, meta.issueTagNumber);
 
-    // table des matières : DocumentId -> regroupement
-    const items = db.exec('SELECT PublicationViewItemId, ParentPublicationViewItemId, Title, DefaultDocumentId FROM PublicationViewItem ORDER BY PublicationViewItemId')[0]?.values || [];
-    const byId = new Map(items.map((r) => [r[0], r]));
-    const tocInfo = new Map();
-    for (const r of items) if (r[3] >= 0) { const par = byId.get(r[1]); tocInfo.set(r[3], { title: r[2], group: par && r[1] !== -1 ? par[2] : null }); }
-
-    const rows = db.exec('SELECT DocumentId, Class, Title, TocTitle, ContextTitle, Content FROM Document ORDER BY DocumentId')[0].values;
-    const docs = [];
-    for (const r of rows) {
-      const html = r[5] ? await decryptContent(r[5], key) : '';
-      const ti = tocInfo.get(r[0]);
-      docs.push({ id: crypto.randomUUID(), title: r[2] || '', tocTitle: r[3] && r[3] !== r[2] ? r[3] : (ti && ti.title !== r[2] ? ti.title : null), contextTitle: r[4] || null, kind: String(r[1]), html, inToc: !!ti, tocGroup: ti?.group || null });
+    // documents
+    const dr = objs(db, 'SELECT * FROM Document ORDER BY DocumentId');
+    const docs = []; const idByDocumentId = new Map(), idByMeps = new Map();
+    for (const r of dr) {
+      const d = { id: uid(), title: r.Title || '', tocTitle: r.TocTitle && r.TocTitle !== r.Title ? r.TocTitle : null, contextTitle: r.ContextTitle, featureTitle: r.FeatureTitle, subtitle: r.Subtitle, featureSubtitle: r.FeatureSubtitle,
+        kind: String(r.Class), type: r.Type || 0, sectionNumber: r.SectionNumber ?? 0, chapterNumber: r.ChapterNumber, firstPage: r.FirstPageNumber, lastPage: r.LastPageNumber, mepsDocumentId: r.MepsDocumentId,
+        preferredPresentation: r.PreferredPresentation, html: r.Content ? await decryptContent(r.Content, key) : '' };
+      docs.push(d); idByDocumentId.set(r.DocumentId, d.id); idByMeps.set(r.MepsDocumentId, d.id);
     }
-    const cats = new Map((db.exec('SELECT FilePath, CategoryType FROM Multimedia')[0]?.values || []).map((r) => [r[0], r[1]]));
+
+    // extraits : bibliothèque + lien data-jw-xt sur chaque ancre
+    const extracts = []; const xtById = new Map();
+    for (const x of objs(db, 'SELECT e.*, p.Symbol AS RSym, p.Year AS RYear, p.MepsLanguageIndex AS RLang, p.Title AS RTitle, p.ShortTitle AS RShort, p.Type AS RType, p.PublicationType AS RPType, p.PublicationCategorySymbol AS RCat FROM Extract e LEFT JOIN RefPublication p ON p.RefPublicationId = e.RefPublicationId ORDER BY e.ExtractId')) {
+      const cap = x.Caption || '';
+      const loc = /class="eloc">(.*?)<\/span>/s.exec(cap)?.[1] || '', tit = /class="etitle">(.*?)<\/span>/s.exec(cap)?.[1] || '';
+      const bible = (x.Link || '').startsWith('c/');
+      const bm = bible ? /^c\/[^:/]+:(\d+)\/(\d+):(\d+)/.exec(x.Link) : null;
+      const e = { id: uid(), kind: bible ? 'bible' : 'pub', location: loc.replace(/<[^>]+>/g, ''), title: tit.replace(/<[^>]+>/g, ''), contentHtml: x.Content ? await decryptContent(x.Content, key) : '',
+        refSymbol: x.RSym, refYear: x.RYear, refLang: x.RLang, refTitle: x.RTitle, refShortTitle: x.RShort, refType: x.RType, refPublicationType: x.RPType, refCategory: x.RCat,
+        refDocId: x.RefMepsDocumentId, refClass: x.RefMepsDocumentClass, refBegin: bible ? null : x.RefBeginParagraphOrdinal, refEnd: bible ? null : x.RefEndParagraphOrdinal };
+      if (bm) { e.book = +bm[1] - 1001070104; e.chapter = +bm[2]; e.verse = +bm[3]; }
+      extracts.push(e); xtById.set(x.ExtractId, e.id);
+    }
+    // liens dans les documents : extraits -> bibliothèque ; liens internes -> document de la publication
+    for (const d of docs) {
+      if (!d.html.includes('class="xt"') && !d.html.includes('class="it"')) continue;
+      d.html = d.html.replace(/<a ([^>]*)>/g, (m, attrs) => {
+        let a = attrs;
+        const xt = /class="xt"/.test(a) && /data-xtid="(\d+)"/.exec(a);
+        if (xt && xtById.has(+xt[1])) return `<a ${a.replace(/ ?data-xtid="\d+"/, '')} data-jw-xt="${xtById.get(+xt[1])}">`;
+        const it = /class="it"/.test(a) && /href="jwpub:\/\/p\/[^:/]+:(\d+)(?:\/([\d-]*))?"/.exec(a);
+        if (it && idByMeps.has(+it[1])) return `<a ${a.replace(/ ?href="[^"]*"/, '')} href="#" data-jw-doc="${idByMeps.get(+it[1])}"${it[2] ? ` data-jw-par="${it[2]}"` : ''}>`;
+        return m;
+      });
+    }
+
+    // menu : PublicationViewItem -> arbre
+    const items = objs(db, 'SELECT i.PublicationViewItemId AS id, i.ParentPublicationViewItemId AS parent, i.Title AS title, i.DefaultDocumentId AS def FROM PublicationViewItem i ORDER BY i.PublicationViewItemId');
+    const kids = new Map(); for (const it of items) { if (!kids.has(it.parent)) kids.set(it.parent, []); kids.get(it.parent).push(it); }
+    const build = (it) => {
+      const ch = kids.get(it.id);
+      if (ch?.length) return { id: uid(), title: it.title, children: ch.map(build).filter(Boolean) };
+      const did = idByDocumentId.get(it.def); return did ? { id: uid(), title: it.title, docId: did } : null;
+    };
+    const menu = (kids.get(-1) || []).map((it) => { const n = build(it); return n && n.children ? n : n ? { id: uid(), title: it.title, children: [n] } : null; }).filter(Boolean);
+
+    // médias (fichiers + propriétés)
+    const mrows = new Map(objs(db, 'SELECT FilePath, Label, Caption, CreditLine, CategoryType, SuppressZoom, SizeConstraint FROM Multimedia WHERE FilePath IS NOT NULL').map((r) => [r.FilePath, r]));
     const media = [];
     for (const [name, bytes] of Object.entries(inner)) {
       if (name.endsWith('.db')) continue;
-      const sz = imageSize(bytes);
-      media.push({ name, bytes, mime: mimeFor(name), width: sz?.width || null, height: sz?.height || null, categoryType: cats.get(name) ?? 8 });
+      const sz = imageSize(bytes), r = mrows.get(name);
+      media.push({ name, bytes, mime: mimeFor(name), width: sz?.width || null, height: sz?.height || null, categoryType: r?.CategoryType ?? 8, label: r?.Label ?? '', caption: r?.Caption ?? '', creditLine: r?.CreditLine ?? '', suppressZoom: !!r?.SuppressZoom, sizeConstraint: r?.SizeConstraint ?? '' });
     }
-    return { meta, docs, media };
+    return { meta, docs, menu, extracts, media };
   } finally { db.close(); }
 }
 
 /** Sauvegarde d'un projet : zip {project.json, images/*}. */
 export function exportProjectZip(project, media) {
-  const files = { 'project.json': [new TextEncoder().encode(JSON.stringify({ format: 'jwpub-creator-project', version: 1, meta: project.meta, docs: project.docs })), { level: 6 }] };
+  const mediaMeta = media.map(({ bytes, url, ...m }) => m);
+  const files = { 'project.json': [new TextEncoder().encode(JSON.stringify({ format: 'jwpub-creator-project', version: 2, meta: project.meta, docs: project.docs, menu: project.menu || null, extracts: project.extracts || [], mediaMeta })), { level: 6 }] };
   for (const m of media) files[`images/${m.name}`] = [m.bytes, { level: 0 }];
   return fflate.zipSync(files);
 }
@@ -54,9 +104,10 @@ export function importProjectZip(bytes) {
   if (!z['project.json']) return null;
   const j = JSON.parse(utf8.decode(z['project.json']));
   if (j.format !== 'jwpub-creator-project') return null;
+  const props = new Map((j.mediaMeta || []).map((m) => [m.name, m]));
   const media = Object.entries(z).filter(([n]) => n.startsWith('images/')).map(([n, b]) => {
     const name = n.slice(7); const sz = imageSize(b);
-    return { name, bytes: b, mime: mimeFor(name), width: sz?.width || null, height: sz?.height || null, categoryType: name.includes('_cvr') ? 15 : name.includes('_sqr') ? 9 : 8 };
+    return { name, bytes: b, mime: mimeFor(name), width: sz?.width || null, height: sz?.height || null, categoryType: name.includes('_cvr') ? 15 : name.includes('_sqr') ? 9 : 8, ...(props.get(name) || {}) };
   });
-  return { meta: j.meta, docs: j.docs, media };
+  return { meta: j.meta, docs: j.docs, menu: j.menu || null, extracts: j.extracts || [], media };
 }

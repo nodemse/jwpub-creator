@@ -1,0 +1,108 @@
+// Gestion du projet courant : création, ouverture, médias, sélection de document, menu.
+import { S, emit, changed, save, uid, doc } from './state.js';
+import * as store from './store.js';
+import { mimeFor, imageSize, legacyMenu } from './builder.js';
+import { documentTemplate } from './templates.js';
+import { categoryFor } from './catalog.js';
+
+export const defaultMeta = () => ({
+  title: 'Ma publication', shortTitle: 'Ma publication', symbol: 'mpub', year: new Date().getFullYear(), mepsLanguageIndex: 3, languageSymbol: 'F',
+  issueTagNumber: 0, issueNumber: 0, variation: '', volumeNumber: 0, publicationType: 'Book', categorySymbol: 'bk', attributes: [], bibleVersion: 'NWTR', mepsBuildNumber: 14563,
+  hasChapterNumbers: false, hasSectionNumbers: false,
+});
+
+/** Complète un projet (anciennes versions) : menu explicite, bibliothèque d'extraits. */
+export function ensureProject(p) {
+  p.meta = { ...defaultMeta(), ...p.meta };
+  p.extracts ||= [];
+  if (!p.menu || !p.menu.length) p.menu = legacyMenu(p.docs, p.meta);
+  p.docs.forEach((d) => { d.id ||= uid(); });
+  return p;
+}
+
+// ------------------------------------------------------------------------------------------------ médias
+export function mediaUrl(name) {
+  const m = S.media.get(name); if (!m) return name;
+  return (m.url ??= URL.createObjectURL(new Blob([m.bytes], { type: m.mime })));
+}
+export const extOf = (f) => { const e = (f.name.split('.').pop() || 'jpg').toLowerCase(); return ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'].includes(e) ? (e === 'jpeg' ? 'jpg' : e) : 'jpg'; };
+export async function addMedia(name, bytes, props = {}) {
+  const old = S.media.get(name); if (old?.url) URL.revokeObjectURL(old.url);
+  const sz = imageSize(bytes);
+  const m = { name, bytes, mime: mimeFor(name), width: sz?.width || null, height: sz?.height || null, categoryType: 8, label: '', caption: '', creditLine: '', suppressZoom: false, sizeConstraint: '', ...(old ? { label: old.label, caption: old.caption, creditLine: old.creditLine, categoryType: old.categoryType, suppressZoom: old.suppressZoom, sizeConstraint: old.sizeConstraint } : {}), ...props };
+  S.media.set(name, m);
+  await saveMedia(name); emit('media');
+  return m;
+}
+export async function saveMedia(name) {
+  const m = S.media.get(name); if (!m || !S.project) return;
+  const { url, ...plain } = m; await store.putMedia(S.project.id, plain);
+}
+export async function removeMedia(name) {
+  const m = S.media.get(name); if (m?.url) URL.revokeObjectURL(m.url);
+  S.media.delete(name); await store.deleteMedia(S.project.id, name); emit('media');
+}
+export function nextImageName(ext) { let n = 1, name; do { name = `${S.project.meta.symbol}_univ_cnt_${n++}.${ext}`; } while (S.media.has(name)); return name; }
+
+/** Redimensionne / recadre une image (canvas) : utile pour les vignettes carrées. */
+export async function fitImage(file, w, h, type = 'image/jpeg') {
+  const bmp = await createImageBitmap(file);
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
+  const s = Math.max(w / bmp.width, h / bmp.height), dw = bmp.width * s, dh = bmp.height * s;
+  g.drawImage(bmp, (w - dw) / 2, (h - dh) / 2, dw, dh);
+  const blob = await new Promise((r) => c.toBlob(r, type, 0.9));
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+// ------------------------------------------------------------------------------------------------ document courant
+export function flush() { if (S.project && doc()) doc().html = S.editor.getHtml(); }
+export function loadDoc() {
+  const d = doc(); if (!d) return;
+  S.editor.load({ html: d.html, docClass: d.kind, symbol: S.project.meta.symbol, lang: S.project.meta.languageSymbol, dark: document.body.classList.contains('cc-theme--dark'), mediaUrl });
+  S.sel.image = null; S.sel.link = null; emit('selection');
+}
+export function selectDoc(i) {
+  if (i === S.index && S.editor) { flush(); }
+  else { flush(); S.index = i; }
+  loadDoc(); emit('doc'); changed(null);
+}
+export function newDoc(kind, title, at = null) {
+  const d = { id: uid(), title, kind, type: 0, html: documentTemplate(kind, title, S.project.meta.title) };
+  const pos = at == null ? S.project.docs.length : at;
+  S.project.docs.splice(pos, 0, d);
+  // entrée de menu : à la fin du premier onglet
+  if (kind !== '18') { const tab = S.project.menu[S.project.menu.length - 1]; if (tab) (tab.children ||= []).push({ id: uid(), title, docId: d.id }); }
+  return pos;
+}
+export function removeDocAt(i) {
+  const d = S.project.docs[i]; S.project.docs.splice(i, 1);
+  const prune = (nodes) => { for (let k = nodes.length - 1; k >= 0; k--) { const n = nodes[k]; if (n.docId === d.id) nodes.splice(k, 1); else if (n.children) prune(n.children); } };
+  prune(S.project.menu);
+  if (S.index >= S.project.docs.length) S.index = S.project.docs.length - 1; else if (i < S.index) S.index--;
+}
+export function docTitle(id) { return S.project.docs.find((d) => d.id === id)?.title || '(document supprimé)'; }
+
+// ------------------------------------------------------------------------------------------------ projets
+export async function openProject(p, mediaList) {
+  if (S.project) { flush(); await save(); }
+  for (const m of S.media.values()) if (m.url) URL.revokeObjectURL(m.url);
+  S.media.clear(); ensureProject(p); S.project = p; S.index = 0;
+  for (const m of mediaList ?? await store.loadMedia(p.id)) S.media.set(m.name, { ...m });
+  localStorage.setItem('jwc.last', p.id);
+  loadDoc(); emit('project'); emit('doc'); emit('media');
+}
+export async function createProject(meta, over = {}) {
+  const id = uid(); meta = { ...defaultMeta(), ...meta };
+  const docs = over.docs ?? [
+    { id: uid(), title: 'Couverture', kind: '39', type: 0, html: documentTemplate('39', '', meta.title) },
+    { id: uid(), title: 'Page de titre', kind: '18', type: 0, html: documentTemplate('18', '', meta.title) },
+    { id: uid(), title: 'Premier article', kind: '11', type: 0, html: documentTemplate('11', 'Premier article', meta.title) },
+  ];
+  const menu = over.menu ?? [{ id: uid(), title: meta.title, children: [{ id: uid(), title: 'Couverture', docId: docs[0].id }, { id: uid(), title: 'Premier article', docId: docs[2].id }] }];
+  const p = { id, meta, docs, menu, extracts: over.extracts ?? [], updated: Date.now() };
+  await store.putProject(p);
+  for (const m of over.media ?? []) await store.putMedia(id, m);
+  await openProject(p, over.media);
+  return p;
+}
+export { categoryFor };

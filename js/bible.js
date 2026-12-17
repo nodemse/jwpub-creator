@@ -23,12 +23,13 @@ const norm = (s) => s.toLowerCase().replace(/[\s\u00a0\u202f]+/g, ' ').replace(/
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export class BibleRefParser {
-  constructor(books = FRENCH_BOOKS) {
+  constructor(books = FRENCH_BOOKS, opts = {}) {
+    const cv = esc(opts.cv || ':'), rg = esc(opts.range || '-');
     this.byName = new Map();
     for (const [n, names] of books) for (const x of names) { const k = norm(x); if (k && !this.byName.has(k)) this.byName.set(k, n); }
     const alt = [...this.byName.keys()].sort((a, b) => b.length - a.length).map((n) => esc(n).replace(/ /g, '[\\s\\u00a0\\u202f]+')).join('|');
     const S = '[\\s\\u00a0\\u202f]*';
-    this.re = new RegExp(`(?<![\\p{L}\\p{N}])(${alt})\\.?${S}(\\d{1,3})${S}:${S}(\\d{1,3})(?:${S}[-–]${S}(?:(\\d{1,3})${S}:${S})?(\\d{1,3}))?`, 'giu');
+    this.re = new RegExp(`(?<![\\p{L}\\p{N}])(${alt})\\.?${S}(\\d{1,3})${S}${cv}${S}(\\d{1,3})(?:${S}(?:${rg}|[-–])${S}(?:(\\d{1,3})${S}${cv}${S})?(\\d{1,3}))?`, 'giu');
   }
   find(text) {
     const out = [];
@@ -49,30 +50,10 @@ export function parseBibleHref(href) {
   return { book: +m[1], chapter: +m[2], verse: +m[3], chapterEnd: m[5] ? +m[5] : +m[2], verseEnd: m[6] ? +m[6] : +m[3] };
 }
 
-/** Résolution des BibleVerseId d'après une table [[livre, chapitre, premierId, dernierId, suscription?], …] extraite de la Bible. */
-export class VerseMap {
-  constructor(rows) { this.map = new Map(rows.map((r) => [`${r[0]}:${r[1]}`, r])); }
-  get size() { return this.map.size; }
-  resolve(book, ch, v, ch2, v2) {
-    const a = this.map.get(`${book}:${ch}`), b = this.map.get(`${book}:${ch2}`);
-    if (!a || !b) return null;
-    const first = (a[4] && v === 1) ? a[2] : (a[4] ? a[2] + v : a[2] + v - 1);
-    const last = b[4] ? b[2] + v2 : b[2] + v2 - 1;
-    if (first < a[2] || last > b[3] || last < first) return null;
-    return { first, last };
-  }
-}
-
-/** Lit nwtsty_F.jwpub (ou toute Bible .jwpub) et en extrait la table des chapitres. */
-export async function verseMapFromBibleJwpub(file, SQL) {
-  const top = fflate.unzipSync(new Uint8Array(await file.arrayBuffer()), { filter: (f) => f.name === 'contents' });
-  const inner = fflate.unzipSync(top['contents'], { filter: (f) => f.name.endsWith('.db') });
-  const dbBytes = Object.values(inner)[0];
-  if (!dbBytes) throw new Error('Aucune base .db dans ce fichier.');
-  const db = new SQL.Database(dbBytes);
-  try {
-    const res = db.exec(`SELECT c.BookNumber, c.ChapterNumber, c.FirstVerseId, c.LastVerseId,
-      (SELECT CASE WHEN COALESCE(v.Label,'')='' THEN 1 ELSE 0 END FROM BibleVerse v WHERE v.BibleVerseId=c.FirstVerseId) FROM BibleChapter c WHERE c.ChapterNumber > 0 AND c.BookNumber > 0`);
-    return res[0].values.map((r) => [r[0], r[1], r[2], r[3], r[4] ? 1 : 0]);
-  } finally { db.close(); }
+/** Construit un détecteur de références pour la langue d'une publication, d'après mepsunit.db. */
+export function parserForLanguage(meps, langId, version = 'NWTR') {
+  const { books, cv, range } = meps.bibleBooks(langId, version);
+  if (!books.length) return new BibleRefParser();
+  // « Jn » existe pour Jean et 1 Jean : on garde la première occurrence (la plus longue d'abord n'est utile que pour la regex)
+  return new BibleRefParser(books, { cv, range });
 }

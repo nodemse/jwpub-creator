@@ -54,7 +54,7 @@ function autoLinkBible(root, parser, version) {
 
 export function processDocument(rawHtml, ctx, docTitle = '') {
   const issues = [];
-  const { media = new Map(), parser = null, resolveVerse = null, bibleVersion = 'NWTR' } = ctx;
+  const { media = new Map(), parser = null, resolveVerse = null, bibleVersion = 'NWTR', docMeps = new Map(), extractsLib = new Map(), langSymbol = 'F', counters = { xt: 0 } } = ctx;
   const frag = parseFragment(rawHtml);
 
   // -- nettoyage des artefacts de l'éditeur
@@ -83,6 +83,7 @@ export function processDocument(rawHtml, ctx, docTitle = '') {
     if (!m) { issues.push({ doc: docTitle, msg: `Image « ${name} » introuvable dans la publication.`, error: true }); return; }
     if (m.width) img.setAttribute('width', m.width);
     if (m.height) img.setAttribute('height', m.height);
+    if (m.label && !img.getAttribute('alt')) img.setAttribute('alt', m.label);
     if (!img.hasAttribute('alt')) img.setAttribute('alt', '');
   });
 
@@ -153,17 +154,19 @@ export function processDocument(rawHtml, ctx, docTitle = '') {
   rel.forEach((v, k) => frag.querySelector(`[data-pid="${k}"]`)?.setAttribute('data-rel-pid', `[${v.join(',')}]`));
   questions.forEach((q) => { q.html = fix(frag.querySelector(`[data-pid="${q.pid}"]`).outerHTML); });
 
-  // -- citations bibliques
-  const citations = []; const otherLinks = []; let block = 0, element = 0, lastPid = -1, plain = 0;
+  // -- liens (citations bibliques, extraits de publications, liens internes, vidéos), dans l'ordre du document
+  const citations = []; const links = []; const otherLinks = [];
+  let block = 0, element = 0, lastPid = -1, plain = 0;
   const offsets = new Map();
   const offs = (node) => node.childNodes.forEach((c) => { if (c.nodeType === 3) plain += c.data.length; else if (c.nodeType === 1) { if (c.tagName === 'A') offsets.set(c, plain); offs(c); } });
   offs(frag);
+  const P_HREF = /^jwpub:\/\/p\/([^:/]+):(\d+)(?:\/(?:(\d+)(?:-(\d+))?)?)?$/;
   for (const a of frag.querySelectorAll('a')) {
-    const href = a.getAttribute('href') || '';
+    let href = a.getAttribute('href') || '';
+    const p = pidOf(a), sort = offsets.get(a) ?? 0;
     if (a.classList.contains('b') && href.startsWith('jwpub://b/')) {
       const c = parseBibleHref(href);
       if (!c) { issues.push({ doc: docTitle, msg: `Lien biblique illisible : ${href}` }); continue; }
-      const p = pidOf(a);
       if (p !== lastPid) { block++; element = 0; lastPid = p; }
       element++;
       a.setAttribute('data-bid', `${block}-${element}`);
@@ -172,7 +175,29 @@ export function processDocument(rawHtml, ctx, docTitle = '') {
         const ids = resolveVerse(c.book, c.chapter, c.verse, c.chapterEnd, c.verseEnd);
         if (ids) { first = ids.first; last = ids.last; } else issues.push({ doc: docTitle, msg: `Verset introuvable : « ${a.textContent} ».` });
       }
-      citations.push({ block, element, pid: p, sort: offsets.get(a) ?? 0, link: href, first, last });
+      const cit = { block, element, pid: p, sort, link: href, first, last };
+      citations.push(cit); links.push({ type: 'b', href, pid: p, sort });
+    } else if (a.hasAttribute('data-jw-xt') || a.classList.contains('xt')) {
+      const lib = extractsLib.get(a.getAttribute('data-jw-xt') || '');
+      if (!lib) { issues.push({ doc: docTitle, msg: `Extrait introuvable pour le lien « ${a.textContent.trim()} » : lien conservé sans extrait.` }); a.removeAttribute('data-jw-xt'); a.classList.remove('xt'); a.removeAttribute('data-xtid'); continue; }
+      href = `jwpub://${lib.link}`;
+      a.setAttribute('href', href); a.className = 'xt'; a.setAttribute('data-xtid', ++counters.xt); a.removeAttribute('data-jw-xt');
+      links.push({ type: 'xt', href, pid: p, sort, entry: lib, xtid: counters.xt });
+    } else if (a.hasAttribute('data-jw-doc') || a.classList.contains('it')) {
+      const target = a.getAttribute('data-jw-doc'), range = a.getAttribute('data-jw-par');
+      if (target) {
+        const id = docMeps.get(target);
+        if (id == null) { issues.push({ doc: docTitle, msg: `Le document ciblé par le lien « ${a.textContent.trim()} » n'existe plus : lien retiré.` }); a.replaceWith(...a.childNodes); continue; }
+        href = `jwpub://p/${langSymbol}:${id}/${range || ''}`;
+        a.setAttribute('href', href);
+      }
+      a.className = 'it'; a.removeAttribute('data-jw-doc'); a.removeAttribute('data-jw-par');
+      const m = P_HREF.exec(href);
+      if (!m) { issues.push({ doc: docTitle, msg: `Lien interne illisible : ${href}` }); continue; }
+      links.push({ type: 'it', href, pid: p, sort, lang: m[1], mepsDocId: +m[2], begin: m[3] ? +m[3] : null, end: m[4] ? +m[4] : (m[3] ? +m[3] : null), text: a.textContent.trim() });
+    } else if (a.hasAttribute('data-video')) {
+      const dv = a.getAttribute('data-video'); const q = new URLSearchParams(dv.slice(dv.indexOf('?') + 1));
+      links.push({ type: 'video', href: dv, pid: p, sort, pub: q.get('pub'), track: q.get('track') ? +q.get('track') : null, docid: q.get('docid') ? +q.get('docid') : null, issue: q.get('issue') ? +q.get('issue') : 0, lang: q.get('langwritten'), audio: q.get('fileformat') === 'MP3', text: a.textContent.trim() });
     } else if (href.startsWith('jwpub://') || href.startsWith('http')) otherLinks.push(href);
   }
 
@@ -206,5 +231,6 @@ export function processDocument(rawHtml, ctx, docTitle = '') {
     paragraphs.push({ pid: +e.getAttribute('data-pid'), begin, end: bytes });
     cursor = i + s.length;
   }
-  return { html: out, title: (frag.querySelector('h1')?.textContent || '').trim(), paragraphs, footnotes, questions, citations, media: mediaUses, otherLinks, issues };
+  const searchParas = pidEls.map((e) => ({ pid: +e.getAttribute('data-pid'), text: e.textContent }));
+  return { html: out, title: (frag.querySelector('h1')?.textContent || '').trim(), paragraphs, footnotes, questions, citations, links, media: mediaUses, otherLinks, searchParas, issues };
 }

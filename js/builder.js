@@ -2,6 +2,8 @@
 import { SCHEMA } from './schema.js';
 import { derivePubKey, encryptContent, digestHex } from './crypto.js';
 import { processDocument } from './processor.js';
+import { buildSearchIndex, writeSearchIndex } from './indexer.js';
+import { categoryFor } from './catalog.js';
 
 const utf8 = new TextEncoder();
 const slug = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
@@ -33,7 +35,7 @@ export function imageSize(b) {
   return null;
 }
 export const mimeFor = (n) => ({ jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml' }[n.toLowerCase().split('.').pop()] || 'application/octet-stream');
-const manifestImageType = (n) => (n.includes('_cvr') ? 'c' : n.includes('_sqr-') ? 't' : n.includes('_lsr-') ? 'lsr' : n.includes('_pnr-') ? 'pnr' : null);
+const manifestImageType = (n) => (n.includes('_cvr') ? 'c' : n.includes('_sqr') ? 't' : n.includes('_lsr') ? 'lsr' : n.includes('_pnr') ? 'pnr' : null);
 
 function mepsBase(meta) {
   if (meta.mepsDocumentIdBase) return meta.mepsDocumentIdBase;
@@ -41,51 +43,89 @@ function mepsBase(meta) {
   return 1200000000 + (h % 8000) * 100000;
 }
 
+
+const e = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const nz = (v) => (v === '' || v === undefined ? null : v);
+
+/** Lien interne d'un extrait : pub -> p/F:docId/  |  bible -> c/F:docIdLivre/chapitre:verset */
+export function extractLink(x, langSymbol) {
+  if (x.kind === 'bible') return `c/${langSymbol}:${1001070104 + Number(x.book)}/${x.chapter}:${x.verse}`;
+  return `p/${langSymbol}:${x.refDocId}/${x.refBegin ? x.refBegin + (x.refEnd && x.refEnd !== x.refBegin ? '-' + x.refEnd : '') : ''}`;
+}
+
+const defaultsMeta = (m) => {
+  const sym = m.symbol, short = m.shortTitle || m.title;
+  return {
+    issueTagNumber: 0, issueNumber: 0, variation: '', volumeNumber: 0, bibleVersion: 'NWTR', mepsBuildNumber: 14563, attributes: [], publicationType: 'Book', categorySymbol: 'bk',
+    referenceTitle: short, undatedReferenceTitle: short, displayTitle: `${short}  (${sym})`, undatedSymbol: sym, uniqueSymbol: sym, englishSymbol: sym, uniqueEnglishSymbol: sym,
+    hasChapterNumbers: false, hasSectionNumbers: false, ...m,
+  };
+};
+
 /**
- * @param meta   {title, shortTitle, symbol, year, mepsLanguageIndex, languageSymbol, issueTagNumber, publicationType, categorySymbol, bibleVersion}
- * @param docs   [{title, tocTitle, contextTitle, kind, html, inToc, tocGroup}]
- * @param media  Map<fileName, {bytes:Uint8Array, mime, width, height, categoryType}>
- * @param opts   {SQL, parser, verseMap}
+ * @param project {meta, docs, menu?, extracts?}
+ *   meta   : propriétés de la publication (voir defaultsMeta)
+ *   docs   : [{id, title, tocTitle, contextTitle, featureTitle, subtitle, featureSubtitle, kind, type, sectionNumber, chapterNumber, firstPage, lastPage, mepsDocumentId, html}]
+ *   menu   : [{title, children:[{title, docId} | {title, children:[…]}]}]   (onglets > groupes > documents)
+ *   extracts : bibliothèque d'extraits {id, kind:'pub'|'bible', …}
+ * @param media Map<fileName, {bytes, mime, width, height, categoryType, label, caption, creditLine, suppressZoom, sizeConstraint}>
+ * @param opts  {SQL, parser, resolveVerse}
  */
-export async function buildJwpub(meta, docs, media, opts) {
-  const { SQL, parser = null, verseMap = null } = opts;
+export async function buildJwpub(project, media, opts) {
+  const { SQL, parser = null, resolveVerse = null } = opts;
+  const meta = defaultsMeta(project.meta), docs = project.docs;
   if (!docs.length) throw new Error('La publication ne contient aucun document.');
   if (!/^[A-Za-z0-9-]+$/.test(meta.symbol)) throw new Error(`Symbole invalide « ${meta.symbol} » : lettres, chiffres et tirets uniquement.`);
   const issueTag = Number(meta.issueTagNumber || 0);
   const key = await derivePubKey(meta.mepsLanguageIndex, meta.symbol, meta.year, issueTag);
-  const resolveVerse = verseMap ? (b, c, v, c2, v2) => verseMap.resolve(b, c, v, c2, v2) : null;
   const issues = [];
+
+  // identifiants MEPS des documents (modifiables, sinon séquentiels)
+  const base = mepsBase(meta);
+  const mepsIds = docs.map((d, i) => (Number(d.mepsDocumentId) > 0 ? Number(d.mepsDocumentId) : base + i));
+  if (new Set(mepsIds).size !== mepsIds.length) throw new Error('Deux documents ont le même identifiant MEPS : corrigez-le dans leurs propriétés.');
+  const docMeps = new Map(docs.map((d, i) => [d.id, mepsIds[i]]));
+  const extractsLib = new Map((project.extracts || []).map((x) => [x.id, { ...x, link: extractLink(x, meta.languageSymbol) }]));
+
+  const counters = { xt: 0 };
   const processed = docs.map((d) => {
-    const r = processDocument(d.html || '', { media, parser, resolveVerse, bibleVersion: meta.bibleVersion || 'NWTR' }, d.title);
+    const r = processDocument(d.html || '', { media, parser, resolveVerse, bibleVersion: meta.bibleVersion, docMeps, extractsLib, langSymbol: meta.languageSymbol, counters }, d.title);
     issues.push(...r.issues);
     return r;
   });
-  if (parser && !verseMap) issues.push({ doc: '', msg: 'Bible non chargée : les citations sont enregistrées sans identifiants de versets (les liens fonctionnent quand même dans Everary).' });
+  if (parser && !resolveVerse) issues.push({ doc: '', msg: 'Base MEPS non chargée : les citations sont enregistrées sans identifiants de versets.' });
 
   const db = new SQL.Database();
   for (const s of SCHEMA) db.run(s);
   const run = (sql, args = []) => { db.run(sql, args); return db.exec('SELECT last_insert_rowid()')[0].values[0][0]; };
   db.run('BEGIN');
   const dbName = `${meta.symbol}_${meta.languageSymbol}.db`;
+  const cat = categoryFor(meta.publicationType, meta.categorySymbol);
+  const pubType = meta.publicationType === 'Bible' ? 5 : meta.publicationType === 'Watchtower' ? 3 : 1;
+  const PUB_COLS = 'VersionNumber, Type, Title, TitleRich, RootSymbol, RootYear, RootMepsLanguageIndex, ShortTitle, ShortTitleRich, DisplayTitle, DisplayTitleRich, ReferenceTitle, ReferenceTitleRich, UndatedReferenceTitle, UndatedReferenceTitleRich, Symbol, UndatedSymbol, UniqueSymbol, EnglishSymbol, UniqueEnglishSymbol, IssueTagNumber, IssueNumber, Variation, Year, VolumeNumber, MepsLanguageIndex, PublicationType, PublicationCategorySymbol, BibleVersionForCitations, HasPublicationChapterNumbers, HasPublicationSectionNumbers, FirstDatedTextDateOffset, LastDatedTextDateOffset, MepsBuildNumber';
 
   run('INSERT INTO android_metadata (locale) VALUES (?)', ['en_US']);
-  run(`INSERT INTO Publication (PublicationId, VersionNumber, Type, Title, TitleRich, RootSymbol, RootYear, RootMepsLanguageIndex, ShortTitle, ShortTitleRich, DisplayTitle, DisplayTitleRich, ReferenceTitle, ReferenceTitleRich, UndatedReferenceTitle, UndatedReferenceTitleRich, Symbol, UndatedSymbol, UniqueSymbol, EnglishSymbol, UniqueEnglishSymbol, IssueTagNumber, IssueNumber, Variation, Year, VolumeNumber, MepsLanguageIndex, PublicationType, PublicationCategorySymbol, BibleVersionForCitations, HasPublicationChapterNumbers, HasPublicationSectionNumbers, FirstDatedTextDateOffset, LastDatedTextDateOffset, MepsBuildNumber)
-    VALUES (1, 9, 1, ?, NULL, ?, ?, 0, ?, NULL, ?, NULL, ?, NULL, ?, NULL, ?, ?, ?, ?, ?, ?, 0, '', ?, 0, ?, ?, ?, ?, 0, 0, 19691231, 19691231, ?)`,
-  [meta.title, meta.symbol, meta.year, meta.shortTitle, `${meta.shortTitle}  (${meta.symbol})`, meta.shortTitle, meta.shortTitle, meta.symbol, meta.symbol, meta.symbol, meta.symbol, meta.symbol, String(issueTag), meta.year, meta.mepsLanguageIndex, meta.publicationType, meta.categorySymbol, meta.bibleVersion || 'NWTR', meta.mepsBuildNumber || 14563]);
+  run(`INSERT INTO Publication (PublicationId, ${PUB_COLS}) VALUES (1, 9, ?, ?, NULL, ?, ?, 0, ?, NULL, ?, NULL, ?, NULL, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?)`,
+  [pubType, meta.title, meta.symbol, meta.year, meta.shortTitle || meta.title, meta.displayTitle, meta.referenceTitle, meta.undatedReferenceTitle,
+    meta.symbol, meta.undatedSymbol, meta.uniqueSymbol, meta.englishSymbol, meta.uniqueEnglishSymbol, String(issueTag), meta.issueNumber, meta.variation, meta.year, meta.volumeNumber,
+    meta.mepsLanguageIndex, meta.publicationType, meta.categorySymbol, meta.bibleVersion, meta.hasChapterNumbers ? 1 : 0, meta.hasSectionNumbers ? 1 : 0, meta.mepsBuildNumber]);
   run('INSERT INTO PublicationCategory (PublicationId, Category) VALUES (1, ?)', [meta.categorySymbol]);
+  for (const a of meta.attributes || []) { run('INSERT INTO PublicationAttribute (PublicationId, Attribute) VALUES (1, ?)', [a]); run('INSERT INTO PublicationIssueAttribute (PublicationId, Attribute) VALUES (1, ?)', [a]); }
   run('INSERT INTO PublicationYear (PublicationId, Year) VALUES (1, ?)', [meta.year]);
-  run('INSERT INTO PublicationView (PublicationViewId, Name, Symbol) VALUES (1, ?, ?)', ['JW App Publication', 'jwpub']);
-  run('INSERT INTO PublicationViewSchema (SchemaType, DataType) VALUES (0, ?)', ['name']);
+  const ip = meta.issueProperties;
+  if (ip && (ip.title || ip.coverTitle || ip.undatedTitle)) run('INSERT INTO PublicationIssueProperty (PublicationId, Title, TitleRich, UndatedTitle, UndatedTitleRich, CoverTitle, CoverTitleRich, Symbol, UndatedSymbol) VALUES (1, ?, NULL, ?, NULL, ?, NULL, ?, ?)', [ip.title || '', ip.undatedTitle || '', ip.coverTitle || '', ip.symbol || '', ip.undatedSymbol || '']);
 
-  const viewItem = (parent, title, defaultDoc, group) => {
-    const id = run('INSERT INTO PublicationViewItem (PublicationViewId, ParentPublicationViewItemId, Title, TitleRich, SchemaType, ChildTemplateSchemaType, DefaultDocumentId) VALUES (1, ?, ?, NULL, 0, ?, ?)', [parent, title, group ? 0 : null, defaultDoc ?? -1]);
-    run('INSERT INTO PublicationViewItemField (PublicationViewItemId, Value, ValueRich, Type) VALUES (?, ?, NULL, ?)', [id, title, 'name']);
-    if (!group && defaultDoc != null) run('INSERT INTO PublicationViewItemDocument (PublicationViewItemId, DocumentId) VALUES (?, ?)', [id, defaultDoc]);
-    return id;
+  // ---------------------------------------------------------------------------------------------------- documents
+  const mm = new Map(), refPubs = new Map();
+  const refPubId = (x) => {
+    const k = `${x.refSymbol}|${x.refYear}|${x.refLang}`;
+    if (refPubs.has(k)) return refPubs.get(k);
+    const sym = x.refSymbol || 'ref', t = x.refTitle || sym, sh = x.refShortTitle || t;
+    const id = run(`INSERT INTO RefPublication (${PUB_COLS}) VALUES (9, ?, ?, NULL, ?, ?, 0, ?, NULL, ?, NULL, ?, NULL, ?, NULL, ?, ?, ?, ?, ?, '0', 0, '', ?, 0, ?, ?, ?, ?, 1, 0, NULL, NULL, ?)`,
+      [x.kind === 'bible' ? 5 : (x.refType || 1), t, sym, x.refYear || meta.year, sh, `${sh}  (${sym})`, sh, sh, sym, sym, sym, sym, sym, x.refYear || meta.year, x.refLang ?? meta.mepsLanguageIndex, x.refPublicationType || (x.kind === 'bible' ? 'Bible' : 'Book'), x.refCategory || (x.kind === 'bible' ? 'bi' : 'bk'), meta.bibleVersion, meta.mepsBuildNumber]);
+    refPubs.set(k, id); return id;
   };
-
-  const base = mepsBase(meta), mm = new Map(), hyper = new Map();
-  let lastGroup = null, lastGroupId = null;
+  const docItems = []; // pour le menu
   for (let i = 0; i < docs.length; i++) {
     const d = docs[i], p = processed[i];
     const title = d.title || p.title || `Document ${i + 1}`;
@@ -96,49 +136,98 @@ export async function buildJwpub(meta, docs, media, opts) {
       const id = run('INSERT INTO Footnote (DocumentId, FootnoteIndex, Type, Content, BibleVerseId, ParagraphOrdinal) VALUES (?, ?, 0, ?, NULL, ?)', [i, fn.index, await encryptContent(fn.html, key), fn.pid]);
       firstFn ??= id; lastFn = id;
     }
-    let firstBc = null, lastBc = null; const dh = [];
-    for (const c of p.citations) {
-      let hid = hyper.get(c.link);
-      if (hid == null) { hid = run('INSERT INTO Hyperlink (Link, MajorType, KeySymbol, Track, MepsDocumentId, MepsLanguageIndex, IssueTagNumber, Specialty, Edition) VALUES (?, NULL, NULL, NULL, NULL, ?, 0, NULL, NULL)', [c.link, meta.mepsLanguageIndex]); hyper.set(c.link, hid); }
-      const bc = run('INSERT INTO BibleCitation (DocumentId, BlockNumber, ElementNumber, FirstBibleVerseId, LastBibleVerseId, BibleVerseId, ParagraphOrdinal, MarginalClassification, SortPosition, HyperlinkId) VALUES (?, ?, ?, ?, ?, NULL, ?, 0, ?, ?)', [i, c.block, c.element, c.first, c.last, c.pid, c.sort, hid]);
-      firstBc ??= bc; lastBc = bc; dh.push([i, hid, c.pid, c.pid, c.sort]);
+    // un Hyperlink par lien, dans l'ordre du document ; puis les tables spécialisées
+    let firstBc = null, lastBc = null;
+    for (const l of p.links) {
+      if (l.type === 'video') continue;
+      const hid = run('INSERT INTO Hyperlink (Link, MajorType, KeySymbol, Track, MepsDocumentId, MepsLanguageIndex, IssueTagNumber, Specialty, Edition) VALUES (?, NULL, NULL, NULL, NULL, ?, 0, NULL, NULL)', [l.href, meta.mepsLanguageIndex]);
+      run('INSERT INTO DocumentHyperlink (DocumentId, HyperlinkId, BeginParagraphOrdinal, EndParagraphOrdinal, SortPosition) VALUES (?, ?, ?, ?, ?)', [i, hid, l.pid, l.pid, l.sort]);
+      if (l.type === 'b') {
+        const c = p.citations.find((x) => x.link === l.href && x.pid === l.pid && x.sort === l.sort);
+        const bc = run('INSERT INTO BibleCitation (DocumentId, BlockNumber, ElementNumber, FirstBibleVerseId, LastBibleVerseId, BibleVerseId, ParagraphOrdinal, MarginalClassification, SortPosition, HyperlinkId) VALUES (?, ?, ?, ?, ?, NULL, ?, 0, ?, ?)', [i, c.block, c.element, c.first, c.last, c.pid, c.sort, hid]);
+        firstBc ??= bc; lastBc = bc;
+      } else if (l.type === 'xt') {
+        const x = l.entry;
+        const ex = run('INSERT INTO Extract (Link, Caption, CaptionRich, Content, RefPublicationId, RefMepsDocumentId, RefMepsDocumentClass, RefBeginParagraphOrdinal, RefEndParagraphOrdinal) VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?)',
+          [x.link, `<span class="eloc">${e(x.location || '')}</span> <span class="etitle">${e(x.title || '')}</span>`, await encryptContent(x.contentHtml || '', key), refPubId(x),
+            x.kind === 'bible' ? 1001070104 + Number(x.book) : Number(x.refDocId) || null, x.kind === 'bible' ? 1 : (Number(x.refClass) || null), x.kind === 'bible' ? Number(x.chapter) : nz(x.refBegin ?? null), x.kind === 'bible' ? Number(x.chapter) : nz(x.refEnd ?? null)]);
+        if (ex !== l.xtid) issues.push({ doc: title, msg: `Numérotation des extraits décalée (${ex} ≠ ${l.xtid}).`, error: true });
+        run('INSERT INTO DocumentExtract (DocumentId, ExtractId, BeginParagraphOrdinal, EndParagraphOrdinal, SortPosition, HyperlinkId) VALUES (?, ?, ?, ?, ?, ?)', [i, ex, l.pid, l.pid, l.sort, hid]);
+      } else if (l.type === 'it') {
+        const target = docs[mepsIds.indexOf(l.mepsDocId)];
+        const cap = `<span class="eloc">${e(meta.shortTitle || meta.title)}</span> <span class="etitle">${e(target ? (target.title || '') : l.text)}</span>`;
+        const il = run('INSERT INTO InternalLink (Link, Caption, CaptionRich, MepsDocumentId, BeginParagraphOrdinal, EndParagraphOrdinal) VALUES (?, ?, ?, ?, ?, ?)', [l.href.replace('jwpub://', ''), cap, '', l.mepsDocId, l.begin, l.end]);
+        run('INSERT INTO DocumentInternalLink (DocumentId, InternalLinkId, BeginParagraphOrdinal, EndParagraphOrdinal, SortPosition, HyperlinkId) VALUES (?, ?, ?, ?, ?, ?)', [i, il, l.pid, l.pid, l.sort, hid]);
+      }
     }
-    for (const h of dh) run('INSERT INTO DocumentHyperlink (DocumentId, HyperlinkId, BeginParagraphOrdinal, EndParagraphOrdinal, SortPosition) VALUES (?, ?, ?, ?, ?)', h);
 
     run(`INSERT INTO Document (DocumentId, PublicationId, MepsDocumentId, MepsLanguageIndex, Class, Type, SectionNumber, ChapterNumber, Title, TitleRich, TocTitle, TocTitleRich, ContextTitle, ContextTitleRich, FeatureTitle, FeatureTitleRich, Subtitle, SubtitleRich, FeatureSubtitle, FeatureSubtitleRich, Content, FirstFootnoteId, LastFootnoteId, FirstBibleCitationId, LastBibleCitationId, ParagraphCount, HasMediaLinks, HasLinks, FirstPageNumber, LastPageNumber, ContentLength, PreferredPresentation, ContentReworkedDate, HasPronunciationGuide)
-      VALUES (?, 1, ?, ?, ?, 0, 0, NULL, ?, NULL, ?, NULL, ?, NULL, NULL, NULL, NULL, NULL, NULL, NULL, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, NULL, 0)`,
-    [i, base + i, meta.mepsLanguageIndex, d.kind, title, d.tocTitle || title, d.contextTitle || null, blob, firstFn, lastFn, firstBc, lastBc, p.paragraphs.length, p.media.length ? 1 : 0, (p.citations.length || p.otherLinks.length) ? 1 : 0, utf8.encode(p.html).length, 'text']);
+      VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, ?, NULL, ?, NULL, ?, NULL, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0)`,
+    [i, mepsIds[i], meta.mepsLanguageIndex, d.kind, Number(d.type) || 0, d.sectionNumber ?? 0, nz(d.chapterNumber ?? null), title, d.tocTitle || title, nz(d.contextTitle), nz(d.featureTitle), nz(d.subtitle), nz(d.featureSubtitle),
+      blob, firstFn, lastFn, firstBc, lastBc, p.paragraphs.length, (p.media.length || p.links.some((l) => l.type === 'video')) ? 1 : 0, p.links.length ? 1 : 0, nz(d.firstPage ?? null), nz(d.lastPage ?? null), utf8.encode(p.html).length, d.preferredPresentation || 'text']);
     run('INSERT INTO TextUnit (TextUnitId, Type, Id) VALUES (?, ?, ?)', [i, 'Document', i]);
     run('INSERT INTO DocumentMetadata (DocumentId, MetadataKey, Value, ValueRich) VALUES (?, ?, ?, NULL)', [i, 'MEPS:Title', title]);
-    run('INSERT INTO DocumentMetadata (DocumentId, MetadataKey, Value, ValueRich) VALUES (?, ?, ?, NULL)', [i, 'MEPS:PreferredPresentation', 'text']);
+    run('INSERT INTO DocumentMetadata (DocumentId, MetadataKey, Value, ValueRich) VALUES (?, ?, ?, NULL)', [i, 'MEPS:PreferredPresentation', d.preferredPresentation || 'text']);
     run('INSERT INTO DocumentMetadata (DocumentId, MetadataKey, Value, ValueRich) VALUES (?, ?, ?, NULL)', [i, 'WEB:URLSegment', slug(title) || `doc-${i}`]);
     for (const pp of p.paragraphs) run('INSERT INTO DocumentParagraph (DocumentId, ParagraphIndex, ParagraphNumberLabel, BeginPosition, EndPosition) VALUES (?, ?, NULL, ?, ?)', [i, pp.pid, pp.begin, pp.end]);
     for (const q of p.questions) run('INSERT INTO Question (DocumentId, QuestionIndex, Content, ParagraphOrdinal, TargetParagraphOrdinal, TargetParagraphNumberLabel) VALUES (?, ?, ?, ?, ?, ?)', [i, q.index, await encryptContent(q.html, key), q.pid, q.target, q.label]);
+
+    // images
     for (const u of p.media) {
-      let id = mm.get(u.fileName);
       const mf = media.get(u.fileName); if (!mf) continue;
+      let id = mm.get(u.fileName);
       if (id == null) {
         const sz = imageSize(mf.bytes); const svg = mf.mime === 'image/svg+xml';
+        const capText = mf.caption ?? u.captionText;
         id = run(`INSERT INTO Multimedia (LinkMultimediaId, DataType, MajorType, MinorType, Width, Height, MimeType, Label, LabelRich, Caption, CaptionRich, CaptionContent, CreditLine, CreditLineRich, CreditLineContent, CategoryType, FilePath, KeySymbol, Track, MepsDocumentId, MepsLanguageIndex, IssueTagNumber, SuppressZoom, SizeConstraint, Specialty, Edition)
-          VALUES (NULL, 0, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, ?, '', NULL, NULL, ?, ?, NULL, NULL, NULL, ?, 0, 0, NULL, NULL, NULL)`,
-        [svg ? 3 : 1, svg ? 4 : 1, svg ? null : (mf.width || sz?.width || null), svg ? null : (mf.height || sz?.height || null), mf.mime, u.alt, u.captionText, u.captionHtml ? await encryptContent(u.captionHtml, key) : null, mf.categoryType ?? 8, u.fileName, u.fileName.includes('_univ_') ? null : meta.mepsLanguageIndex]);
+          VALUES (NULL, 0, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, ?, ?, NULL, NULL, ?, ?, NULL, NULL, NULL, ?, 0, ?, ?, NULL, NULL)`,
+        [svg ? 3 : 1, svg ? 4 : 1, svg ? null : (mf.width || sz?.width || null), svg ? null : (mf.height || sz?.height || null), mf.mime, mf.label ?? u.alt, capText,
+          u.captionHtml ? await encryptContent(u.captionHtml, key) : null, mf.creditLine ?? '', mf.categoryType ?? 8, u.fileName, u.fileName.includes('_univ_') ? null : meta.mepsLanguageIndex, mf.suppressZoom ? 1 : 0, nz(mf.sizeConstraint)]);
         mm.set(u.fileName, id);
       }
       run('INSERT INTO DocumentMultimedia (DocumentId, MultimediaId, BeginParagraphOrdinal, EndParagraphOrdinal) VALUES (?, ?, ?, ?)', [i, id, u.pid, u.pid]);
     }
-    if (d.inToc !== false) {
-      let parent = -1;
-      if (d.tocGroup) { if (d.tocGroup !== lastGroup) { lastGroupId = viewItem(-1, d.tocGroup, null, true); lastGroup = d.tocGroup; } parent = lastGroupId; } else lastGroup = null;
-      viewItem(parent, d.tocTitle || title, i, false);
+    // liens vidéo / audio
+    for (const l of p.links.filter((x) => x.type === 'video')) {
+      const id = run(`INSERT INTO Multimedia (LinkMultimediaId, DataType, MajorType, MinorType, Width, Height, MimeType, Label, LabelRich, Caption, CaptionRich, CaptionContent, CreditLine, CreditLineRich, CreditLineContent, CategoryType, FilePath, KeySymbol, Track, MepsDocumentId, MepsLanguageIndex, IssueTagNumber, SuppressZoom, SizeConstraint, Specialty, Edition)
+        VALUES (NULL, 3, 2, 3, NULL, NULL, NULL, ?, NULL, '', NULL, NULL, '', NULL, NULL, -1, NULL, ?, ?, ?, ?, ?, 0, NULL, NULL, NULL)`,
+      [l.text, l.pub, l.track, l.docid, meta.mepsLanguageIndex, l.issue || 0]);
+      run('INSERT INTO DocumentMultimedia (DocumentId, MultimediaId, BeginParagraphOrdinal, EndParagraphOrdinal) VALUES (?, ?, ?, ?)', [i, id, l.pid, l.pid]);
     }
+    docItems.push({ doc: d, index: i, title });
   }
+
+  // ---------------------------------------------------------------------------------------------------- menu
+  run('INSERT INTO PublicationView (PublicationViewId, Name, Symbol) VALUES (1, ?, ?)', ['JW App Publication', 'jwpub']);
+  run('INSERT INTO PublicationViewSchema (SchemaType, DataType) VALUES (0, ?)', ['name']);
+  const viewItem = (parent, title, defaultDoc, group) => {
+    const id = run('INSERT INTO PublicationViewItem (PublicationViewId, ParentPublicationViewItemId, Title, TitleRich, SchemaType, ChildTemplateSchemaType, DefaultDocumentId) VALUES (1, ?, ?, NULL, 0, ?, ?)', [parent, title, group ? 0 : null, defaultDoc ?? -1]);
+    run('INSERT INTO PublicationViewItemField (PublicationViewItemId, Value, ValueRich, Type) VALUES (?, ?, NULL, ?)', [id, title, 'name']);
+    if (!group && defaultDoc != null && defaultDoc >= 0) run('INSERT INTO PublicationViewItemDocument (PublicationViewItemId, DocumentId) VALUES (?, ?)', [id, defaultDoc]);
+    return id;
+  };
+  const menu = project.menu && project.menu.length ? project.menu : legacyMenu(docs, meta);
+  const idxById = new Map(docs.map((d, i) => [d.id, i]));
+  const walk = (nodes, parent) => {
+    for (const n of nodes) {
+      if (n.children) { const gid = viewItem(parent, n.title || '', null, true); walk(n.children, gid); }
+      else { const di = idxById.get(n.docId); if (di == null) { issues.push({ doc: '', msg: `Le menu contient une entrée « ${n.title} » dont le document n'existe plus : ignorée.` }); continue; } viewItem(parent, n.title || docItems[di].title, di, false); }
+    }
+  };
+  walk(menu, -1);
+
   // couverture / vignettes du catalogue (lignes Multimedia non liées à un document)
   for (const [name, mf] of media) {
     if (mm.has(name) || !manifestImageType(name)) continue;
     const sz = imageSize(mf.bytes);
     run(`INSERT INTO Multimedia (DataType, MajorType, MinorType, Width, Height, MimeType, Label, Caption, CreditLine, CategoryType, FilePath, MepsLanguageIndex, IssueTagNumber, SuppressZoom) VALUES (0, 1, 1, ?, ?, ?, ?, '', '', ?, ?, ?, 0, 0)`,
-      [mf.width || sz?.width || null, mf.height || sz?.height || null, mf.mime, meta.title, mf.categoryType ?? 8, name, name.includes('_univ_') ? null : meta.mepsLanguageIndex]);
+      [mf.width || sz?.width || null, mf.height || sz?.height || null, mf.mime, mf.label || meta.title, mf.categoryType ?? 8, name, name.includes('_univ_') ? null : meta.mepsLanguageIndex]);
   }
+
+  // ---------------------------------------------------------------------------------------------------- index de recherche
+  const sIndex = buildSearchIndex(processed.map((p, i) => ({ textUnitId: i, paras: p.searchParas })));
+  writeSearchIndex(run, sIndex);
+
   db.run('COMMIT');
   const dbBytes = db.export();
   db.close();
@@ -158,23 +247,35 @@ export async function buildJwpub(meta, docs, media, opts) {
     const w = mf.width || sz?.width || 0, h = mf.height || sz?.height || 0;
     images.push({ signature: `${await digestHex('SHA-1', mf.bytes)}:${w}:${h}`, fileName: name, type: t, attribute: 'r', width: w, height: h });
   }
-  const fileName = `${meta.symbol}_${meta.languageSymbol}.jwpub`;
-  const sym = meta.symbol, short = meta.shortTitle;
+  const fileName = `${meta.symbol}_${meta.languageSymbol}${issueTag ? '_' + issueTag : ''}.jwpub`.replace(/_(\d{4})(\d{2})\d{2}\.jwpub$/, '_$1$2.jwpub');
+  const sym = meta.symbol, short = meta.shortTitle || meta.title;
   const manifest = {
     name: fileName, hash: await digestHex('SHA-256', contentsZip), timestamp: ts, version: 1, expandedSize: expanded, contentFormat: 'z-a', htmlValidated: false,
-    mepsPlatformVersion: '2.10', mepsBuildNumber: meta.mepsBuildNumber || 14563,
+    mepsPlatformVersion: 2.1, mepsBuildNumber: meta.mepsBuildNumber,
     publication: {
-      fileName: dbName, type: 1, title: meta.title, shortTitle: short, displayTitle: `${short}  (${sym})`, referenceTitle: short, undatedReferenceTitle: short,
-      titleRich: meta.title, displayTitleRich: `${short}  (${sym})`, referenceTitleRich: short, undatedReferenceTitleRich: short,
-      symbol: sym, uniqueEnglishSymbol: sym, uniqueSymbol: sym, undatedSymbol: sym, englishSymbol: sym, language: meta.mepsLanguageIndex,
-      hash: await digestHex('SHA-1', dbBytes), timestamp: ts, minPlatformVersion: 1, schemaVersion: 9, year: meta.year, issueId: issueTag, issueNumber: 0, variation: '',
-      publicationType: meta.publicationType, rootSymbol: sym, rootYear: meta.year, rootLanguage: 0, images, categories: [meta.categorySymbol], attributes: [], issueAttributes: [],
-      issueProperties: { title: '', undatedTitle: '', coverTitle: '', titleRich: '', undatedTitleRich: '', coverTitleRich: '', symbol: '', undatedSymbol: '' },
+      fileName: dbName, type: pubType, title: meta.title, shortTitle: short, displayTitle: meta.displayTitle, referenceTitle: meta.referenceTitle, undatedReferenceTitle: meta.undatedReferenceTitle,
+      titleRich: meta.title, displayTitleRich: meta.displayTitle, referenceTitleRich: meta.referenceTitle, undatedReferenceTitleRich: meta.undatedReferenceTitle,
+      symbol: sym, uniqueEnglishSymbol: meta.uniqueEnglishSymbol, uniqueSymbol: meta.uniqueSymbol, undatedSymbol: meta.undatedSymbol, englishSymbol: meta.englishSymbol, language: meta.mepsLanguageIndex,
+      hash: await digestHex('SHA-1', dbBytes), timestamp: ts, minPlatformVersion: 1, schemaVersion: 9, year: meta.year, issueId: issueTag, issueNumber: meta.issueNumber, variation: meta.variation,
+      publicationType: meta.publicationType, rootSymbol: sym, rootYear: meta.year, rootLanguage: 0, images, categories: [meta.categorySymbol], attributes: [...(meta.attributes || [])], issueAttributes: [...(meta.attributes || [])],
+      issueProperties: { title: ip?.title || '', undatedTitle: ip?.undatedTitle || '', coverTitle: ip?.coverTitle || '', titleRich: ip?.title || '', undatedTitleRich: ip?.undatedTitle || '', coverTitleRich: ip?.coverTitle || '', symbol: ip?.symbol || '', undatedSymbol: ip?.undatedSymbol || '' },
     },
   };
   const jwpub = fflate.zipSync({
     'manifest.json': [utf8.encode(JSON.stringify(manifest, null, '\t')), { level: 6 }],
     contents: [contentsZip, { level: 0 }],
   });
-  return { jwpub, fileName, manifest, issues, dbBytes };
+  return { jwpub, fileName, manifest, issues, dbBytes, stats: { words: sIndex.words.length, extracts: counters.xt } };
+}
+
+/** Menu déduit des anciennes propriétés (inToc / tocGroup) quand le projet n'a pas de menu explicite. */
+export function legacyMenu(docs, meta) {
+  const root = { id: 'tab0', title: meta.title, children: [] };
+  let lastGroup = null, group = null;
+  for (const d of docs) {
+    if (d.inToc === false) continue;
+    const item = { id: 'm' + d.id, title: d.tocTitle || d.title, docId: d.id };
+    if (d.tocGroup) { if (d.tocGroup !== lastGroup) { group = { id: 'g' + d.id, title: d.tocGroup, children: [] }; root.children.push(group); lastGroup = d.tocGroup; } group.children.push(item); } else { lastGroup = null; root.children.push(item); }
+  }
+  return [root];
 }

@@ -1,5 +1,7 @@
 // Éditeur visuel WYSIWYG : le contenu est édité avec les vraies classes d'une publication (collector.css).
 // host = { mediaUrl(name), pickImage(): Promise<{fileName,width,height,alt}|null>, linkBible(html): string|Promise<string>, onChange(html) }
+import { icon } from './icons.js';
+
 export function createEditor({ article, toolbar, scroller, host }) {
 
 let mediaUrl = (n) => n;
@@ -202,34 +204,169 @@ function moveBlock(dir) {
   changed();
 }
 
+/* ----------------------------------------------------------------------------------------------- LIENS */
+let savedRange = null;
+function saveSelection() { const s = getSelection(); if (s.rangeCount && article.contains(s.anchorNode)) savedRange = s.getRangeAt(0).cloneRange(); return savedRange; }
+function restoreSelection() { if (!savedRange) return false; article.focus(); const s = getSelection(); s.removeAllRanges(); s.addRange(savedRange); return true; }
+const selectedText = () => { const s = getSelection(); return s.rangeCount && article.contains(s.anchorNode) ? s.toString() : (savedRange ? savedRange.toString() : ''); };
+
+function anchorAt(node) { let el = node && node.nodeType === 3 ? node.parentElement : node; while (el && el !== article) { if (el.tagName === 'A' && !el.classList.contains('fn-symbol')) return el; el = el.parentElement; } return null; }
+function linkInfo(a) {
+  if (!a) return null;
+  const cls = a.classList.contains('b') ? 'b' : a.classList.contains('xt') ? 'xt' : a.classList.contains('it') ? 'it' : a.hasAttribute('data-video') ? 'video' : 'web';
+  return { el: a, type: cls, text: a.textContent, href: a.getAttribute('href') || '', xt: a.getAttribute('data-jw-xt'), doc: a.getAttribute('data-jw-doc'), par: a.getAttribute('data-jw-par') || '', video: a.getAttribute('data-video') || '' };
+}
+/** Crée ou met à jour un lien. spec = {type:'b'|'it'|'xt'|'video'|'web', text, href, xt, doc, par, video, el?} */
+function applyLink(spec) {
+  let a = spec.el && article.contains(spec.el) ? spec.el : null;
+  if (!a) {
+    restoreSelection();
+    const s = getSelection(); const r = s.rangeCount ? s.getRangeAt(0) : null;
+    if (!r || !article.contains(r.commonAncestorContainer)) return false;
+    a = document.createElement('a');
+    if (r.collapsed) { a.textContent = spec.text || 'lien'; r.insertNode(a); }
+    else { try { r.surroundContents(a); } catch { a.appendChild(r.extractContents()); r.insertNode(a); } }
+  } else if (spec.text != null && spec.text !== a.textContent) a.textContent = spec.text;
+  for (const at of ['class', 'href', 'data-jw-xt', 'data-jw-doc', 'data-jw-par', 'data-video', 'data-xtid', 'data-bid', 'target']) a.removeAttribute(at);
+  if (spec.type === 'b') { a.className = 'b'; a.setAttribute('href', spec.href); }
+  else if (spec.type === 'it') { a.className = 'it'; a.setAttribute('href', '#'); a.setAttribute('data-jw-doc', spec.doc); if (spec.par) a.setAttribute('data-jw-par', spec.par); }
+  else if (spec.type === 'xt') { a.className = 'xt'; a.setAttribute('href', '#'); a.setAttribute('data-jw-xt', spec.xt); }
+  else if (spec.type === 'video') { a.setAttribute('data-video', spec.video); }
+  else { a.setAttribute('href', spec.href); }
+  // le curseur se place APRÈS le lien (sinon la frappe suivante prolongerait le lien)
+  const after = document.createTextNode('\u200b'); a.after(after);
+  const r2 = document.createRange(); r2.setStart(after, 1); r2.collapse(true); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r2);
+  normalize(); changed(); return a;
+}
+function removeLink(a) { if (!a || !article.contains(a)) return; a.replaceWith(...a.childNodes); normalize(); changed(); }
+
+/* ---------------------------------------------------------------------------------------------- RECHERCHE / REMPLACEMENT */
+function findNext(text, back = false) { if (!text) return false; article.focus(); return window.find(text, false, back, true, false, false, false); }
+function replaceCurrent(text, by) {
+  const s = getSelection(); if (!s.rangeCount || !article.contains(s.anchorNode)) return false;
+  if (s.toString().toLowerCase() !== text.toLowerCase()) return false;
+  document.execCommand('insertText', false, by); normalize(); changed(); return true;
+}
+function replaceAllText(text, by) {
+  if (!text) return 0; let n = 0; const re = new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+  const walk = (node) => {
+    for (const c of [...node.childNodes]) {
+      if (c.nodeType === 3) { const t = c.data.replace(re, () => { n++; return by; }); if (t !== c.data) c.data = t; }
+      else if (c.nodeType === 1 && !c.matches('.parNum, .fn-symbol, textarea, script, style')) walk(c);
+    }
+  };
+  walk(article); if (n) { normalize(); changed(); } return n;
+}
+
+/* ------------------------------------------------------------------------------------------ ÉTAT DE LA SÉLECTION */
+const STYLE_OF = (el) => {
+  if (!el) return '';
+  const t = el.tagName.toLowerCase();
+  if (t === 'h1') return 'h1'; if (t === 'h2') return 'h2'; if (t === 'h3') return 'h3';
+  if (t !== 'p') return '';
+  if (el.classList.contains('qu')) return 'qu';
+  for (const k of ['contextTtl', 'themeScrp', 'pubRefs', 'sb', 'si']) if (el.classList.contains(k)) return { contextTtl: 'ctx' }[k] || k;
+  if (el.querySelector(':scope > span.parNum')) return 'parnum';
+  return 'p';
+};
+const STYLE_LABELS = () => Object.fromEntries(Object.entries(STYLES).map(([k, v]) => [k, v.label]));
+const btnRefs = {}; let styleSel = null;
+function currentState() {
+  const s = getSelection();
+  if (!s.rangeCount || !article.contains(s.anchorNode)) return null;
+  const block = currentBlock(); const a = anchorAt(s.anchorNode);
+  const q = (c) => { try { return document.queryCommandState(c); } catch { return false; } };
+  const path = []; let el = s.anchorNode.nodeType === 3 ? s.anchorNode.parentElement : s.anchorNode;
+  while (el && el !== article) { path.unshift(el); el = el.parentElement; }
+  return { bold: q('bold'), italic: q('italic'), sup: q('superscript'), list: !!(s.anchorNode.parentElement && s.anchorNode.parentElement.closest('ul,ol') && article.contains(s.anchorNode)), link: a, style: STYLE_OF(block), block, collapsed: s.isCollapsed, path, fn: !!(block && block.closest('.groupFootnote')), image: s.anchorNode.nodeType === 1 && s.anchorNode.querySelector?.('img.ed-selected') };
+}
+const NAMES = { STRONG: 'Gras', B: 'Gras', EM: 'Italique', I: 'Italique', SUP: 'Exposant', A: 'Lien', FIGURE: 'Image', FIGCAPTION: 'Légende', LI: 'Puce', UL: 'Liste', OL: 'Liste', HEADER: 'En-tête', ASIDE: 'Encadré' };
+function crumb(st) {
+  const L = STYLE_LABELS(); const out = [];
+  for (const e of st.path) {
+    if (e.tagName === 'DIV' && e.classList.contains('groupFootnote')) out.push('Notes');
+    else if (NAMES[e.tagName]) out.push(NAMES[e.tagName] + (e.tagName === 'A' ? ` (${{ b: 'verset', xt: 'extrait', it: 'document', }[e.classList.contains('b') ? 'b' : e.classList.contains('xt') ? 'xt' : e.classList.contains('it') ? 'it' : ''] || 'web'})` : ''));
+    else if (/^(P|H[1-3])$/.test(e.tagName)) out.push(L[STYLE_OF(e)] || `${e.tagName.toLowerCase()}${e.className ? '.' + e.className.split(' ')[0] : ''}`);
+  }
+  return out;
+}
+function syncState() {
+  const st = currentState();
+  const on = (k, v) => btnRefs[k] && btnRefs[k].classList.toggle('on', !!v);
+  if (st) {
+    on('bold', st.bold); on('italic', st.italic); on('sup', st.sup); on('list', st.list); on('link', !!st.link);
+    if (styleSel) styleSel.value = STYLES[st.style] ? st.style : '';
+    host.onState && host.onState({ ...st, crumb: crumb(st), link: linkInfo(st.link), words: article.textContent.trim().split(/\s+/).filter(Boolean).length });
+  } else host.onState && host.onState(null);
+  if (host.onSelectLink) host.onSelectLink(st && st.link ? linkInfo(st.link) : null);
+}
+
 /* ----------------------------------------------------------------------------------------------- BARRE D'OUTILS */
+function popupMenu(anchorBtn, items) {
+  document.querySelectorAll('.ed-popup').forEach((e) => e.remove());
+  saveSelection();
+  const m = document.createElement('div'); m.className = 'ed-popup'; m.setAttribute('data-editor-ui', '');
+  for (const it of items) {
+    if (it === '-') { const hr = document.createElement('div'); hr.className = 'ed-popsep'; m.append(hr); continue; }
+    const b = document.createElement('button'); b.type = 'button'; b.innerHTML = `${it.icon ? icon(it.icon, 16) : ''}<span>${it.label}</span>`; if (it.hint) b.title = it.hint;
+    b.addEventListener('mousedown', (e) => e.preventDefault());
+    b.addEventListener('click', () => { m.remove(); it.run(); });
+    m.append(b);
+  }
+  document.body.append(m);
+  const r = anchorBtn.getBoundingClientRect();
+  m.style.left = Math.max(6, Math.min(r.left, innerWidth - m.offsetWidth - 6)) + 'px'; m.style.top = (r.bottom + 4) + 'px';
+  const close = (e) => { if (!m.contains(e.target)) { m.remove(); document.removeEventListener('mousedown', close, true); } };
+  setTimeout(() => document.addEventListener('mousedown', close, true), 0);
+}
+
 function buildToolbar() {
-  const sel = document.createElement('select');
-  sel.title = 'Style du paragraphe';
-  sel.innerHTML = '<option value="">Style…</option>' + Object.entries(STYLES).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
-  sel.addEventListener('change', () => { const v = sel.value; sel.value = ''; if (v) applyStyle(v); article.focus(); });
+  const cmd = (c, v) => () => { article.focus(); document.execCommand(c, false, v); normalize(); changed(); syncState(); };
+  const mk = (key, ic, title, fn, label) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'tb'; b.title = title; b.setAttribute('aria-label', title);
+    b.innerHTML = icon(ic, 18) + (label ? `<span>${label}</span>` : '');
+    b.addEventListener('mousedown', (e) => e.preventDefault());
+    b.addEventListener('click', (e) => fn(e, b));
+    if (key) btnRefs[key] = b; return b;
+  };
+  const group = (...els) => { const g = document.createElement('div'); g.className = 'tb-group'; g.append(...els); return g; };
 
-  const ins = document.createElement('select');
-  ins.title = 'Insérer';
-  ins.innerHTML = '<option value="">Insérer…</option><option value="h2">Intertitre</option><option value="summary">Bloc « En bref »</option><option value="theme">Verset thème</option><option value="box">Encadré</option><option value="list">Liste à puces</option><option value="answer">Zone de réponse</option><option value="hr">Séparateur</option>';
-  ins.addEventListener('change', () => {
-    const v = ins.value; ins.value = ''; if (!v) return;
-    const el = insertAfterCurrent(TEMPLATES[v]('coral')); focusFirstEditable(el);
-  });
+  styleSel = document.createElement('select'); styleSel.className = 'tb-select'; styleSel.title = 'Style du paragraphe';
+  styleSel.innerHTML = '<option value="">Style…</option>' + Object.entries(STYLES).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
+  styleSel.addEventListener('change', () => { const v = styleSel.value; if (v) applyStyle(v); article.focus(); syncState(); });
 
-  const btn = (label, title, fn, cls) => { const b = document.createElement('button'); b.type = 'button'; b.innerHTML = label; b.title = title; if (cls) b.className = cls; b.addEventListener('mousedown', e => e.preventDefault()); b.addEventListener('touchstart', e => { /* garde la sélection */ }, { passive: true }); b.addEventListener('click', fn); return b; };
-  const sep = () => { const s = document.createElement('span'); s.className = 'ed-sep'; return s; };
-  const cmd = (c, v) => () => { article.focus(); document.execCommand(c, false, v); normalize(); changed(); };
+  const insertMenu = (e, b) => popupMenu(b, [
+    { icon: 'type', label: 'Intertitre', run: () => insertTpl('h2') },
+    { icon: 'quote', label: 'Verset thème', run: () => insertTpl('theme') },
+    { icon: 'layers', label: 'Bloc « En bref »', run: () => insertTpl('summary') },
+    { icon: 'box', label: 'Encadré', run: () => insertTpl('box') },
+    { icon: 'list', label: 'Liste à puces', run: () => insertTpl('list') },
+    { icon: 'edit', label: 'Zone de réponse', run: () => insertTpl('answer') },
+    { icon: 'hr', label: 'Séparateur', run: () => insertTpl('hr') },
+  ]);
+  const insertTpl = (v) => { const el = insertAfterCurrent(TEMPLATES[v]('coral')); focusFirstEditable(el); };
+
+  const linkMenu = (e, b) => {
+    const cur = anchorAt(getSelection().anchorNode);
+    popupMenu(b, [
+      { icon: 'book', label: 'Verset biblique…', run: () => host.openLink('b', { text: selectedText(), el: cur }) },
+      { icon: 'doc', label: 'Document de la publication…', run: () => host.openLink('it', { text: selectedText(), el: cur }) },
+      { icon: 'quote', label: 'Extrait d’une publication…', run: () => host.openLink('xt', { text: selectedText(), el: cur }) },
+      { icon: 'video', label: 'Vidéo ou audio…', run: () => host.openLink('video', { text: selectedText(), el: cur }) },
+      { icon: 'globe', label: 'Adresse web…', run: () => host.openLink('web', { text: selectedText(), el: cur }) },
+      '-',
+      { icon: 'wand', label: 'Détecter les versets du document', hint: 'Transforme « Jean 17:17 » en liens', run: linkAll },
+      ...(cur ? [{ icon: 'unlink', label: 'Retirer ce lien', run: () => removeLink(cur) }] : []),
+    ]);
+  };
 
   toolbar.append(
-    btn('↶', 'Annuler', cmd('undo')), btn('↷', 'Rétablir', cmd('redo')), sep(),
-    sel, sep(),
-    btn('G', 'Gras', cmd('bold'), 'ed-b'), btn('I', 'Italique', cmd('italic'), 'ed-i'), btn('x<sup>2</sup>', 'Exposant', cmd('superscript')), sep(),
-    ins,
-    btn('🖼 Image', 'Insérer une image', doImage),
-    btn('Note', 'Insérer une note de bas de page', doFootnote),
-    btn('Liens bibliques', 'Transformer les références (« Jean 17:17 ») en liens', linkAll), sep(),
-    btn('▲', 'Monter le bloc', () => moveBlock(-1)), btn('▼', 'Descendre le bloc', () => moveBlock(1)), btn('🗑', 'Supprimer le bloc', deleteBlock),
+    group(mk(null, 'undo', 'Annuler (Ctrl+Z)', cmd('undo')), mk(null, 'redo', 'Rétablir (Ctrl+Y)', cmd('redo'))),
+    group(styleSel),
+    group(mk('bold', 'bold', 'Gras (Ctrl+B)', cmd('bold')), mk('italic', 'italic', 'Italique (Ctrl+I)', cmd('italic')), mk('sup', 'sup', 'Exposant', cmd('superscript')), mk('list', 'list', 'Liste à puces', cmd('insertUnorderedList'))),
+    group(mk('link', 'link', 'Lien : verset, document, extrait, vidéo, web', linkMenu, 'Lien'), mk(null, 'note', 'Note de bas de page', doFootnote, 'Note'), mk(null, 'image', 'Insérer une image', doImage, 'Image'), mk(null, 'plus', 'Insérer un bloc', insertMenu, 'Insérer')),
+    group(mk(null, 'search', 'Rechercher / remplacer (Ctrl+F)', () => host.openFind && host.openFind(), '')),
+    group(mk(null, 'up', 'Monter le bloc', () => moveBlock(-1)), mk(null, 'down', 'Descendre le bloc', () => moveBlock(1)), mk(null, 'trash', 'Supprimer le bloc', deleteBlock)),
   );
 }
 
@@ -241,7 +378,7 @@ function changed() {
 }
 function getHtml() {
   normalize();
-  const clone = article.cloneNode(true);
+  const clone = document.implementation.createHTMLDocument('').importNode(article, true); // document inerte : les <img> ne sont pas chargées
   fromEditorDom(clone);
   clone.querySelectorAll('[contenteditable]').forEach(e => e.removeAttribute('contenteditable'));
   return clone.innerHTML.replace(/\u200b/g, '').trim();
@@ -267,8 +404,12 @@ article.addEventListener('input', () => { normalize(); changed(); });
 article.addEventListener('click', e => {
   const a = e.target.closest && e.target.closest('a'); if (a) e.preventDefault();
   article.querySelectorAll('img.ed-selected').forEach(i => i.classList.remove('ed-selected'));
-  if (e.target.tagName === 'IMG') e.target.classList.add('ed-selected');
+  if (e.target.tagName === 'IMG') { e.target.classList.add('ed-selected'); host.onSelectImage && host.onSelectImage(e.target.getAttribute('data-jw-media'), e.target); }
+  else host.onSelectImage && host.onSelectImage(null);
 });
+document.addEventListener('selectionchange', () => { if (document.activeElement === article || article.contains(document.activeElement)) syncState(); });
+article.addEventListener('keyup', syncState); article.addEventListener('focus', syncState);
+article.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); host.openFind && host.openFind(); } });
 article.addEventListener('keydown', e => {
   // Entrée dans une note ne doit pas créer de blocs hors du groupe ; Retour arrière ne doit pas supprimer le symbole
   if (e.key === 'Backspace') {
@@ -292,5 +433,11 @@ buildToolbar();
 return {
   flush: () => { clearTimeout(changeTimer); host.onChange(getHtml()); },
   load, getHtml, replaceHtml: (h) => replaceHtml(h, true), insertImage: insertImageObj, setDark, applyStyle,
+  saveSelection, restoreSelection, selectedText, applyLink, removeLink, findNext, replaceCurrent, replaceAllText, syncState,
+  refreshImages: () => { article.querySelectorAll('img[data-jw-media]').forEach((i) => { i.src = mediaUrl(i.getAttribute('data-jw-media')); }); },
+  setImageCaption: (name, text) => { const fig = article.querySelector(`img[data-jw-media="${CSS.escape(name)}"]`)?.closest('figure'); const p = fig?.querySelector('figcaption p'); if (p) { p.textContent = text; changed(); } },
+  getImageCaption: (name) => article.querySelector(`img[data-jw-media="${CSS.escape(name)}"]`)?.closest('figure')?.querySelector('figcaption p')?.textContent || '',
+  removeImage: (name) => { const img = article.querySelector(`img[data-jw-media="${CSS.escape(name)}"]`); const box = img && (img.closest('div.du-margin-top--8') || img.closest('figure')); if (box) { box.remove(); changed(); } },
+  focus: () => article.focus(),
 };
 }
