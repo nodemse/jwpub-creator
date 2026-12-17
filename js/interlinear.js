@@ -247,6 +247,10 @@ const decodeUnit = (u) => {
   return ENT[n] ?? u;
 };
 
+// collector.css masque ruby>rt sauf pour .pub-int (la KJV) ou .showRuby (furigana/pinyin/yale) ; la classe de la page est
+// « pub-<symbole> », donc pour nwtstyi les numéros seraient cachés. Un style en ligne l’emporte sur cette règle.
+const RT_SHOW = ' style="display:ruby-text;font-size:.83em;padding:0 4px;"';
+
 /** Découpe « [mot]{1234,5} texte… » en morceaux { text, nums|null }. */
 export function parseAlign(str) {
   const out = []; let last = 0;
@@ -347,7 +351,7 @@ export function annotateVerses(html, pieces, linkFor, { rtSmall = true } = {}) {
       let b = e.b; let sp = '';
       if (us[b] === ' ') { b++; sp = '  '; } // un espace ordinaire suit : il passe dans le mot (comme dans l’interlinéaire officiel)
       const rt = linkFor(e.nums, e.text);
-      out += `<ruby>${us.slice(e.a, e.b).join('')}${sp}<rt>${rtSmall ? '<small>' + rt + '</small>' : rt}</rt></ruby>`;
+      out += `<ruby>${us.slice(e.a, e.b).join('')}${sp}<rt${RT_SHOW}>${rtSmall ? '<small>' + rt + '</small>' : rt}</rt></ruby>`;
       pos = b;
     }
     out += us.slice(pos).join('');
