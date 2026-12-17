@@ -173,6 +173,9 @@ function insertImageObj(r) {
   const cap = el && el.querySelector('figcaption p'); if (cap) { const r2 = document.createRange(); r2.selectNodeContents(cap); const s = getSelection(); s.removeAllRanges(); s.addRange(r2); }
 }
 
+function insertBlockHtml(html) { const el = insertAfterCurrent(html); focusFirstEditable(el); }
+function insertInline(html) { restoreSelection(); document.execCommand('insertHTML', false, html); normalize(); changed(); syncState(); }
+
 function doFootnote() {
   const s = getSelection(); if (!s.rangeCount) return;
   if (!article.contains(s.anchorNode) || s.anchorNode.parentElement.closest('.groupFootnote')) return;
@@ -335,7 +338,9 @@ function buildToolbar() {
   styleSel.innerHTML = '<option value="">Style…</option>' + Object.entries(STYLES).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
   styleSel.addEventListener('change', () => { const v = styleSel.value; if (v) applyStyle(v); article.focus(); syncState(); });
 
+  const profItems = () => (host.insertItems ? host.insertItems() : []).map((it) => ({ icon: it.icon, label: it.label, run: () => (it.inline ? insertInline(typeof it.html === 'function' ? it.html() : it.html) : insertBlockHtml(typeof it.html === 'function' ? it.html() : it.html)) }));
   const insertMenu = (e, b) => popupMenu(b, [
+    ...(profItems().length ? [...profItems(), '-'] : []),
     { icon: 'type', label: 'Intertitre', run: () => insertTpl('h2') },
     { icon: 'quote', label: 'Verset thème', run: () => insertTpl('theme') },
     { icon: 'layers', label: 'Bloc « En bref »', run: () => insertTpl('summary') },
@@ -432,7 +437,7 @@ buildToolbar();
 
 return {
   flush: () => { clearTimeout(changeTimer); host.onChange(getHtml()); },
-  load, getHtml, replaceHtml: (h) => replaceHtml(h, true), insertImage: insertImageObj, setDark, applyStyle,
+  load, getHtml, replaceHtml: (h) => replaceHtml(h, true), insertImage: insertImageObj, insertInline, insertHtml: (h) => { const el = insertAfterCurrent(h); focusFirstEditable(el); }, setDark, applyStyle,
   saveSelection, restoreSelection, selectedText, applyLink, removeLink, findNext, replaceCurrent, replaceAllText, syncState,
   refreshImages: () => { article.querySelectorAll('img[data-jw-media]').forEach((i) => { i.src = mediaUrl(i.getAttribute('data-jw-media')); }); },
   setImageCaption: (name, text) => { const fig = article.querySelector(`img[data-jw-media="${CSS.escape(name)}"]`)?.closest('figure'); const p = fig?.querySelector('figcaption p'); if (p) { p.textContent = text; changed(); } },

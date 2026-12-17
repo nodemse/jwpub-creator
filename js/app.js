@@ -1,3 +1,4 @@
+import { PROFILES, profileOf, buildFromProfile } from './profiles.js';
 import { buildJwpub } from './builder.js';
 import { BibleRefParser, parserForLanguage } from './bible.js';
 import { autoLinkOnly } from './processor.js';
@@ -42,6 +43,7 @@ S.editor = createEditor({
     onSelectImage(name) { if ((S.sel.image || null) !== (name || null)) { S.sel.image = name || null; if (name) S.sel.link = null; emit('selection'); } },
     onSelectLink(info) { if (!sameLink(S.sel.link, info)) { S.sel.link = info; emit('selection'); } },
     openLink: (type, ctx) => openLink(type, ctx),
+    insertItems: () => (S.project ? profileOf(S.project.meta).insert || [] : []),
     openFind: () => toggleFind(true),
   },
 });
@@ -86,20 +88,38 @@ function setupBible() {
 
 // ------------------------------------------------------------------------------------------------ projets
 const popularLangs = [3, 0, 1, 2, 4, 5];
+const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 async function newProjectDialog() {
   const langs = S.meps?.languages() || [{ id: 3, symbol: 'F', english: 'French', vernacular: 'Français' }];
   const opt = (l) => `<option value="${l.id}" ${l.id === 3 ? 'selected' : ''}>${esc(l.vernacular)} — ${esc(l.english)} (${esc(l.symbol)})</option>`;
-  const r = await dialog(`<h3>Nouvelle publication</h3>${field('Titre complet', 'n_title', 'Ma publication')}${field('Titre court', 'n_short', '', { placeholder: 'identique au titre' })}
-    <div class="two">${field('Symbole', 'n_sym', 'mpub', { hint: 'lettres, chiffres, tirets' })}${field('Année', 'n_year', new Date().getFullYear(), { type: 'number' })}</div>
-    <label class="fld"><span>Langue</span><select id="n_lang">${popularLangs.map((id) => langs.find((l) => l.id === id)).filter(Boolean).map(opt).join('')}<option disabled>──────────</option>${langs.map(opt).join('')}</select></label>
-    ${select('Catégorie', 'n_cat', CATEGORIES.map((c) => [`${c.type}|${c.symbols[0]}`, `${c.label} (${c.symbols[0]})`]), 'Book|bk')}
-    <p class="hint">Tout peut être modifié ensuite dans l’onglet « Publication » (titres, langue, édition, couverture…).</p>`, undefined, {
+  const yy = (y) => String(y).slice(2);
+  let prof = PROFILES[0]; const now = new Date(); const nextMonth = (now.getMonth() + 1) % 12;
+  const fieldsHtml = () => {
+    const f = prof.fields || []; const y = now.getFullYear() + (nextMonth < now.getMonth() ? 1 : 0);
+    return `${field('Titre complet', 'n_title', prof.meta.title || 'Ma publication')}${field('Titre court', 'n_short', '', { placeholder: 'identique au titre' })}
+      <div class="two">${field('Symbole', 'n_sym', prof.meta.symbolBase ? prof.meta.symbolBase + yy(y) : 'mpub', { hint: 'lettres, chiffres, tirets' })}${field('Année', 'n_year', y, { type: 'number' })}</div>
+      ${f.includes('month') ? select('Mois du numéro', 'n_month', MONTHS.map((m, i) => [i + 1, m]), nextMonth + 1) : ''}
+      ${f.includes('month2') ? select('Période (deux mois)', 'n_month', [1, 3, 5, 7, 9, 11].map((m) => [m, `${MONTHS[m - 1]}–${MONTHS[m]}`]), [1, 3, 5, 7, 9, 11].includes(nextMonth + 1) ? nextMonth + 1 : 1) : ''}
+      ${f.includes('bibleVersion') ? select('Version pour les citations', 'n_bv', [['NWTR', 'Traduction du monde nouveau (révisée)'], ['NWT', 'Traduction du monde nouveau (1984)']], 'NWTR') : ''}
+      <label class="fld"><span>Langue</span><select id="n_lang">${popularLangs.map((id) => langs.find((l) => l.id === id)).filter(Boolean).map(opt).join('')}<option disabled>──────────</option>${langs.map(opt).join('')}</select></label>`;
+  };
+  const r = await dialog(`<h3>Nouvelle publication</h3><div class="profile-grid" id="n_prof">${PROFILES.map((p) => `<div class="pcard ${p === prof ? 'sel' : ''}" data-p="${p.id}"><div class="em">${p.em}</div><b>${esc(p.label)}</b><small>${esc(p.desc)}</small></div>`).join('')}</div><div id="n_fields">${fieldsHtml()}</div>
+    <p class="hint">Le type choisit la structure de départ, les blocs « Insérer » et l’onglet « Structure ». Tout reste modifiable ensuite.</p>`, undefined, {
+    wide: true,
+    onOpen: (d) => {
+      $$('.pcard', d).forEach((c) => c.addEventListener('click', () => { prof = PROFILES.find((p) => p.id === c.dataset.p); $$('.pcard', d).forEach((x) => x.classList.toggle('sel', x === c)); $('#n_fields').innerHTML = fieldsHtml(); }));
+    },
     validate: () => (!val('n_title') ? 'Le titre est obligatoire.' : !/^[A-Za-z0-9-]+$/.test(val('n_sym')) ? 'Symbole invalide.' : !(+val('n_year') >= 1900) ? 'Année invalide.' : ''),
   });
   if (r !== 'ok') return;
-  const lang = langs.find((l) => l.id === +document.getElementById('n_lang').value); const [pt, cs] = document.getElementById('n_cat').value.split('|');
-  const meta = { ...defaultMeta(), title: val('n_title'), shortTitle: val('n_short') || val('n_title'), symbol: val('n_sym'), year: +val('n_year'), mepsLanguageIndex: lang.id, languageSymbol: lang.symbol, publicationType: pt, categorySymbol: cs };
-  await createProject(meta); setupBible();
+  const lang = langs.find((l) => l.id === +document.getElementById('n_lang').value);
+  const month = document.getElementById('n_month') ? +document.getElementById('n_month').value : null;
+  const { symbolBase, ...pm } = prof.meta;
+  const meta = { ...defaultMeta(), ...pm, title: val('n_title'), shortTitle: val('n_short') || val('n_title'), symbol: val('n_sym'), year: +val('n_year'), mepsLanguageIndex: lang.id, languageSymbol: lang.symbol, profile: prof.id };
+  if (month) meta.issueTagNumber = meta.year * 10000 + month * 100;
+  if (document.getElementById('n_bv')) meta.bibleVersion = document.getElementById('n_bv').value;
+  const built = buildFromProfile(prof, meta, { month: month ? month - 1 : 0 });
+  await createProject(built.meta, { docs: built.docs, menu: built.menu }); setupBible();
 }
 $('#btnNew').addEventListener('click', newProjectDialog);
 
@@ -167,3 +187,21 @@ initSidebar(); initInspector();
   try { S.meps = await Meps.load(S.SQL); setupBible(); emit('meta'); emit('doc'); console.info('MEPS chargée :', S.meps.languages().length, 'langues'); }
   catch (e) { S.mepsError = e.message; console.warn('MEPS indisponible', e); toast('Base MEPS indisponible : ' + e.message, 5000, 'error'); }
 })();
+
+// ---- Glisser-déposer d'images dans le document (depuis le panneau Médias ou depuis le bureau)
+{
+  const art = document.getElementById('ed-article');
+  const placeCaretAt = (x, y) => {
+    const r = document.caretRangeFromPoint ? document.caretRangeFromPoint(x, y) : null; if (!r) return;
+    const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+  };
+  art.addEventListener('dragover', (e) => { const t = [...(e.dataTransfer?.types || [])]; if (t.includes('application/x-jw-media') || t.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
+  art.addEventListener('drop', async (e) => {
+    const name = e.dataTransfer.getData('application/x-jw-media'); const files = [...(e.dataTransfer.files || [])].filter((f) => f.type.startsWith('image/'));
+    if (!name && !files.length) return; e.preventDefault(); placeCaretAt(e.clientX, e.clientY); S.editor.saveSelection();
+    const { insertMediaInDoc } = await import('./sidebar.js');
+    if (name) return insertMediaInDoc(name);
+    const { addMedia, nextImageName, extOf } = await import('./project.js');
+    for (const f of files) { const n = nextImageName(extOf(f)); await addMedia(n, new Uint8Array(await f.arrayBuffer())); insertMediaInDoc(n); }
+  });
+}

@@ -3,11 +3,12 @@ const DB = 'jwpub-creator';
 let dbp;
 function open() {
   return (dbp ??= new Promise((res, rej) => {
-    const r = indexedDB.open(DB, 1);
+    const r = indexedDB.open(DB, 2);
     r.onupgradeneeded = () => {
       const d = r.result;
-      d.createObjectStore('projects', { keyPath: 'id' });
-      d.createObjectStore('media', { keyPath: ['pid', 'name'] });
+      if (!d.objectStoreNames.contains('projects')) d.createObjectStore('projects', { keyPath: 'id' });
+      if (!d.objectStoreNames.contains('media')) d.createObjectStore('media', { keyPath: ['pid', 'name'] });
+      if (!d.objectStoreNames.contains('pubs')) d.createObjectStore('pubs', { keyPath: 'key' });
     };
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);
@@ -33,3 +34,9 @@ export const deleteProject = (id) => tx(['projects', 'media'], 'readwrite', asyn
 export const putMedia = (pid, m) => tx(['media'], 'readwrite', (t) => { t.objectStore('media').put({ pid, ...m }); });
 export const deleteMedia = (pid, name) => tx(['media'], 'readwrite', (t) => { t.objectStore('media').delete([pid, name]); });
 export const loadMedia = (pid) => tx(['media'], 'readonly', async (t) => (await req(t.objectStore('media').getAll())).filter((m) => m.pid === pid));
+
+// Bibliothèque de publications ouvertes (.jwpub téléchargés) : sert à créer des extraits.
+export const putPub = (rec) => tx(['pubs'], 'readwrite', (t) => { t.objectStore('pubs').put(rec); });
+export const listPubs = () => tx(['pubs'], 'readonly', (t) => req(t.objectStore('pubs').getAll())).then((l) => l.sort((a, b) => b.added - a.added));
+export const getPub = (key) => tx(['pubs'], 'readonly', (t) => req(t.objectStore('pubs').get(key)));
+export const deletePub = (key) => tx(['pubs'], 'readwrite', (t) => { t.objectStore('pubs').delete(key); });

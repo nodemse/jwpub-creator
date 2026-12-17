@@ -61,11 +61,17 @@ async function linkDoc(ed, text, el) {
 
 async function linkExtract(ed, text, el) {
   const xs = S.project.extracts;
-  if (!xs.length) { toast('Aucun extrait : créez-en un.'); const x = await editExtract(null); if (!x) return; xs.length || 0; }
+  if (!xs.length) {
+    const r0 = await dialog('<h3>Aucun extrait pour l’instant</h3><p>Créez-en un depuis une publication du catalogue (recommandé) ou à la main.</p>', [['cancel', 'Annuler'], ['new', 'Saisie manuelle'], ['cat', 'Depuis le catalogue', true]]);
+    if (r0 === 'cat') { const { openCatalog } = await import('./library.js'); await openCatalog({ tab: 'pubs' }); S.editor.restoreSelection(); return S.project.extracts.length ? linkExtract(ed, text, el) : undefined; }
+    if (r0 !== 'new') return;
+    const x = await editExtract(null); if (!x) return;
+  }
   const cur = el?.getAttribute('data-jw-xt');
   const r = await dialog(`<h3>Lien vers un extrait</h3>${select('Extrait', 'f_x', S.project.extracts.map((x) => [x.id, `${x.location || '(sans référence)'} — ${x.title || ''}`]), cur || S.project.extracts.at(-1).id)}
     ${field('Texte du lien', 'f_text', el ? el.textContent : text, { hint: 'Laissez vide pour la référence de l’extrait.' })}`,
-  [['cancel', 'Annuler'], ['new', 'Nouvel extrait…'], ['ok', 'Insérer', true]]);
+  [['cancel', 'Annuler'], ['cat', 'Depuis le catalogue…'], ['new', 'Nouvel extrait…'], ['ok', 'Insérer', true]]);
+  if (r === 'cat') { const { openCatalog } = await import('./library.js'); await openCatalog({ tab: 'pubs' }); S.editor.restoreSelection(); return linkExtract(ed, text, el); }
   if (r === 'new') { const x = await editExtract(null); if (x) { S.editor.restoreSelection(); return linkExtract(ed, text, el); } return; }
   if (r !== 'ok') return;
   const x = S.project.extracts.find((y) => y.id === getv('f_x'));
@@ -73,6 +79,11 @@ async function linkExtract(ed, text, el) {
 }
 
 async function linkVideo(ed, text, el) {
+  if (!el) {
+    const r0 = await dialog('<h3>Vidéo ou audio</h3><p>Choisissez dans le catalogue de jw.org (recommandé) ou saisissez les paramètres à la main.</p>', [['cancel', 'Annuler'], ['manual', 'Saisie manuelle'], ['cat', 'Ouvrir le catalogue', true]]);
+    if (r0 === 'cat') { const { openCatalog } = await import('./library.js'); return openCatalog({ tab: 'video' }); }
+    if (r0 !== 'manual') return;
+  }
   const q = el?.getAttribute('data-video') ? new URLSearchParams(el.getAttribute('data-video').split('?')[1]) : null;
   const r = await dialog(`<h3>Lien vidéo ou audio</h3>
     <div class="note">Crée un lien <code>webpubvid://</code> : l’app téléchargera/lira le média de la publication indiquée.</div>
@@ -97,9 +108,9 @@ const textOf = (h) => (h || '').split(/<\/p>/i).map((s) => s.replace(/<[^>]+>/g,
 const escT = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /** Crée (x = null) ou modifie un extrait de la bibliothèque. Renvoie l'extrait ou null. */
-export async function editExtract(x) {
+export async function editExtract(x, prefill = null) {
   const isNew = !x; const m = S.project.meta;
-  x = x ? { ...x } : { id: uid(), kind: 'pub', location: '', title: '', refSymbol: '', refYear: m.year, refLang: m.mepsLanguageIndex, refTitle: '', refDocId: '', refClass: '', refBegin: '', refEnd: '', book: 43, chapter: 1, verse: 1 };
+  x = x ? { ...x } : { ...{ id: uid(), kind: 'pub', location: '', title: '', refSymbol: '', refYear: m.year, refLang: m.mepsLanguageIndex, refTitle: '', refDocId: '', refClass: '', refBegin: '', refEnd: '', book: 43, chapter: 1, verse: 1 }, ...(prefill || {}) };
   const content = x.contentText ?? textOf(x.contentHtml);
   const r = await dialog(`<h3>${isNew ? 'Nouvel extrait' : 'Modifier l’extrait'}</h3>
     ${select('Type', 'x_kind', [['pub', 'Extrait d’une publication'], ['bible', 'Extrait de la Bible']], x.kind)}
@@ -135,9 +146,10 @@ export async function editExtract(x) {
   x.kind = getv('x_kind'); x.location = val('x_loc'); x.title = val('x_title'); x.contentText = getv('x_content');
   if (x.kind === 'pub') Object.assign(x, { refSymbol: val('x_sym'), refYear: +val('x_year') || m.year, refTitle: val('x_rtitle') || val('x_sym'), refDocId: +val('x_doc'), refClass: +val('x_class') || '', refLang: +val('x_lang'), refBegin: +val('x_b') || '', refEnd: +val('x_e') || '' });
   else Object.assign(x, { book: +getv('x_book'), chapter: +val('x_ch'), verse: +val('x_vs'), numberVerses: document.getElementById('x_num').checked, refSymbol: m.bibleVersion === 'NWTR' ? 'nwtsty' : 'nwt', refTitle: 'La Bible. Traduction du monde nouveau', refYear: m.year, refLang: m.mepsLanguageIndex });
+  const keep = x.contentHtml && x.contentText === textOf(x.contentHtml);
   const paras = x.contentText.split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean);
   const first = x.kind === 'bible' ? x.verse : (x.refBegin || 1); let pid = x.kind === 'bible' ? 1 : (x.refBegin || 1);
-  x.contentHtml = paras.map((t, i) => `<p id="p${pid + i}" data-pid="${pid + i}" class="sb">${x.kind === 'bible' && x.numberVerses ? `<strong><sup>${first + i}</sup></strong> ` : ''}${escT(t).replace(/\n/g, '<br>')}</p>`).join('\n');
+  if (!keep) x.contentHtml = paras.map((t, i) => `<p id="p${pid + i}" data-pid="${pid + i}" class="sb">${x.kind === 'bible' && x.numberVerses ? `<strong><sup>${first + i}</sup></strong> ` : ''}${escT(t).replace(/\n/g, '<br>')}</p>`).join('\n');
   if (isNew) S.project.extracts.push(x); else S.project.extracts[S.project.extracts.findIndex((y) => y.id === x.id)] = x;
   changed('extracts'); emit('extracts');
   return x;

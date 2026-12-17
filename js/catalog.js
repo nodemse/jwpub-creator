@@ -451,7 +451,7 @@ export const ATTRIBUTES = [
 ];
 export const DOC_CLASSES = [
   ['39', 'Couverture'], ['18', 'Page de titre'], ['68', 'Sommaire'], ['11', 'Article'], ['10', 'Chronique / encadré'],
-  ['40', 'Article d’étude'], ['13', 'Livre biblique'], ['79', 'Article de fin'],
+  ['40', 'Article d’étude'], ['13', 'Livre biblique'], ['79', 'Article de fin'], ['106', 'Semaine (cahier Vie et ministère)'],
 ];
 export const docClassLabel = (c) => (DOC_CLASSES.find((d) => d[0] === String(c)) || [0, `Classe ${c}`])[1];
 // Catégories d'images (Multimedia.CategoryType)

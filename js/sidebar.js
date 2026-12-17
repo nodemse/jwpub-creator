@@ -5,6 +5,7 @@ import { icon } from './icons.js';
 import { DOC_CLASSES, docClassLabel } from './catalog.js';
 import { selectDoc, newDoc, removeDocAt, flush, loadDoc, mediaUrl, addMedia, extOf, nextImageName, docTitle } from './project.js';
 import { editExtract } from './links.js';
+import { profileOf } from './profiles.js';
 
 const pane = (t) => $(`#side .tabpane[data-tab="${t}"]`);
 export function showTab(t) {
@@ -60,22 +61,27 @@ let dragId = null;
 export function renderMenu() {
   const p = pane('menu');
   p.innerHTML = `<div class="pane-head"><h3>Menu de la publication</h3></div>
-    <div class="note" style="margin:8px">Le menu est le sommaire affiché dans l’app : <b>onglets</b> › <b>groupes</b> › <b>documents</b>. Glissez les lignes pour les réorganiser.</div>
+    <div class="note" style="margin:8px">Le menu est le sommaire affiché dans l’app : <b>onglets</b> › <b>groupes</b> › <b>documents</b>. Glissez les lignes (poignée ⠿) pour les réorganiser ; cliquez une ligne pour voir ses actions.</div>
     <div class="pane-body" id="tree"></div>
     <div class="pane-foot"><button class="sm" id="mTab">${icon('plus', 14)} Onglet</button><button class="sm" id="mGroup">${icon('plus', 14)} Groupe</button><button class="sm" id="mItem">${icon('plus', 14)} Document</button><button class="sm" id="mAuto" title="Ajouter tous les documents qui ne sont pas dans le menu">${icon('wand', 14)} Compléter</button></div>`;
   const tree = $('#tree', p);
   const rowFor = (n, depth) => {
     const kind = depth === 0 ? 'tab' : n.children ? 'group' : 'doc';
-    const r = document.createElement('div'); r.className = `tree-row ${kind}`; r.style.marginLeft = depth * 16 + 'px'; r.draggable = true; r.dataset.id = n.id;
-    r.innerHTML = `<span class="grip">${icon('grip', 14)}</span><span class="kind">${kind === 'tab' ? 'onglet' : kind === 'group' ? 'groupe' : 'doc'}</span><input value="${esc(n.title)}" aria-label="Titre">
-      ${kind === 'doc' ? `<button class="mini" data-a="go" title="Ouvrir : ${esc(docTitle(n.docId))}">${icon('doc', 15)}</button>` : ''}
-      <button class="mini" data-a="up" title="Monter">${icon('up', 15)}</button><button class="mini" data-a="down" title="Descendre">${icon('down', 15)}</button>
-      <button class="mini" data-a="in" title="Mettre dans le groupe précédent">${icon('indent', 15)}</button><button class="mini" data-a="out" title="Sortir du groupe">${icon('outdent', 15)}</button>
-      <button class="mini" data-a="del" title="Retirer du menu">${icon('close', 14)}</button>`;
-    r.querySelector('input').addEventListener('input', (e) => { n.title = e.target.value; changed('menu'); });
-    r.addEventListener('click', (e) => { const a = e.target.closest('button')?.dataset.a; if (a) menuAction(a, n.id); });
+    const r = document.createElement('div'); r.className = `tree-row ${kind}`; r.style.marginLeft = depth * 14 + 'px'; r.dataset.id = n.id;
+    const act = (a, ic, t) => `<button class="mini" data-a="${a}" title="${t}">${icon(ic, 15)}</button>`;
+    r.innerHTML = `<div class="tr-main"><span class="grip">${icon('grip', 14)}</span><span class="kind">${kind === 'tab' ? 'onglet' : kind === 'group' ? 'groupe' : 'doc'}</span><textarea rows="1" aria-label="Titre" spellcheck="false">${esc(n.title)}</textarea></div>
+      ${kind === 'doc' ? `<div class="tr-sub">${esc(docTitle(n.docId))}</div>` : ''}
+      <div class="tr-acts">${kind === 'doc' ? act('go', 'doc', 'Ouvrir ce document') : ''}${act('up', 'up', 'Monter')}${act('down', 'down', 'Descendre')}${act('in', 'indent', 'Mettre dans le groupe précédent')}${act('out', 'outdent', 'Sortir du groupe')}${kind !== 'doc' ? act('addg', 'plus', kind === 'tab' ? 'Ajouter un groupe ici' : 'Ajouter un sous-groupe') : ''}${act('del', 'close', 'Retirer du menu')}</div>`;
+    const grip = r.querySelector('.grip'); grip.addEventListener('mousedown', () => { r.draggable = true; }); grip.addEventListener('mouseup', () => { r.draggable = false; });
+    const ta = r.querySelector('textarea');
+    const fit = () => { ta.style.height = '26px'; ta.style.height = Math.max(26, ta.scrollHeight) + 'px'; };
+    requestAnimationFrame(fit);
+    ta.addEventListener('input', () => { n.title = ta.value.replace(/\n/g, ' '); fit(); changed('menu'); });
+    ta.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ta.blur(); } });
+    ta.addEventListener('focus', () => { $$('.tree-row.sel', tree).forEach((x) => x.classList.remove('sel')); r.classList.add('sel'); });
+    r.addEventListener('click', (e) => { const a = e.target.closest('button')?.dataset.a; if (a) menuAction(a, n.id); else if (!e.target.closest('textarea')) { $$('.tree-row.sel', tree).forEach((x) => x.classList.remove('sel')); r.classList.add('sel'); } });
     r.addEventListener('dragstart', (e) => { dragId = n.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', n.id); });
-    r.addEventListener('dragend', () => { dragId = null; $$('.tree-row', tree).forEach((x) => x.classList.remove('drop-in', 'drop-before', 'drop-after')); });
+    r.addEventListener('dragend', () => { dragId = null; r.draggable = false; $$('.tree-row', tree).forEach((x) => x.classList.remove('drop-in', 'drop-before', 'drop-after')); });
     r.addEventListener('dragover', (e) => {
       if (!dragId || dragId === n.id) return; e.preventDefault();
       const b = r.getBoundingClientRect(), y = (e.clientY - b.top) / b.height; const canIn = !!n.children;
@@ -109,6 +115,7 @@ function menuAction(a, id) {
   const f = findNode(id); if (!f) return; const { n, list, i } = f;
   if (a === 'go') { const di = S.project.docs.findIndex((d) => d.id === n.docId); if (di >= 0) selectDoc(di); return; }
   if (a === 'del') { list.splice(i, 1); return menuChanged(); }
+  if (a === 'addg') { (n.children ||= []).push({ id: uid(), title: 'Nouveau groupe', children: [] }); return menuChanged(); }
   if (a === 'up' && i > 0) { [list[i - 1], list[i]] = [list[i], list[i - 1]]; }
   if (a === 'down' && i < list.length - 1) { [list[i + 1], list[i]] = [list[i], list[i + 1]]; }
   if (a === 'in') { const prev = list[i - 1]; if (prev?.children && depthOf(prev.id) < 2 && (n.children ? depthOf(prev.id) < 1 : true)) { list.splice(i, 1); prev.children.push(n); } else toast('Placez d’abord un groupe juste au-dessus.'); }
@@ -137,19 +144,50 @@ async function addMenuItem() {
 }
 
 // ------------------------------------------------------------------------------------------------ MÉDIAS
+export function insertMediaInDoc(name) {
+  const m = S.media.get(name); if (!m) return;
+  S.editor.restoreSelection?.(); S.editor.insertImage({ fileName: name, width: m.width, height: m.height, alt: m.label || '' });
+  if (m.caption) S.editor.setImageCaption?.(name, m.caption);
+  toast('Image insérée dans le document.'); document.body.classList.remove('side-open');
+}
 export function selectMedia(name) { S.sel.image = name; emit('selection'); emit('inspector', 'image'); }
 export function renderMedia() {
   const p = pane('media');
   const imgs = [...S.media.values()].filter((m) => m.mime.startsWith('image/'));
   p.innerHTML = `<div class="pane-head"><h3>Images <small style="color:var(--fg-2);font-weight:400">(${imgs.length})</small></h3><button class="btn" id="addImg">${icon('plus')}<span>Ajouter</span></button></div><div class="pane-body" id="mlist"></div>
-    <div class="pane-foot"><span class="hint" style="font-size:12px;color:var(--fg-2)">Cliquez une image pour modifier sa description, sa légende, son crédit et ses réglages (panneau de droite). La couverture se règle dans « Publication ».</span></div>`;
+    <div class="pane-foot"><span class="hint" style="font-size:12px;color:var(--fg-2)"><b>+</b> ou double-clic : insère l’image dans le document (au curseur). Vous pouvez aussi la <b>glisser</b> dans le texte. Cliquez une image pour régler description, légende, crédit… (panneau de droite).</span></div>`;
   const ul = $('#mlist', p);
   if (!imgs.length) ul.innerHTML = '<div class="empty">Aucune image. Ajoutez-en ici, ou avec le bouton « Image » de l’éditeur.</div>';
   imgs.sort((a, b) => a.name.localeCompare(b.name)).forEach((m) => {
-    const r = document.createElement('div'); r.className = 'row' + (S.sel.image === m.name ? ' active' : '');
-    r.innerHTML = `<img class="thumb" src="${mediaUrl(m.name)}" alt=""><span class="t"><b>${esc(m.label || m.name)}</b><small>${esc(m.name)} · ${m.width || '?'}×${m.height || '?'}</small></span>`;
-    r.addEventListener('click', () => selectMedia(m.name)); ul.append(r);
+    const r = document.createElement('div'); r.className = 'row' + (S.sel.image === m.name ? ' active' : ''); r.draggable = true; r.title = 'Glissez dans le document pour l’insérer';
+    r.innerHTML = `<img class="thumb" src="${mediaUrl(m.name)}" alt=""><span class="t"><b>${esc(m.label || m.name)}</b><small>${esc(m.name)} · ${m.width || '?'}×${m.height || '?'}</small></span>
+      <span class="acts show"><button class="mini" data-a="ins" title="Insérer dans le document à la position du curseur">${icon('plus', 16)}</button><button class="mini" data-a="del" title="Supprimer l’image">${icon('trash', 15)}</button></span>`;
+    r.addEventListener('dragstart', (e) => { e.dataTransfer.setData('application/x-jw-media', m.name); e.dataTransfer.setData('text/plain', m.name); e.dataTransfer.effectAllowed = 'copy'; });
+    r.addEventListener('click', async (e) => {
+      const a = e.target.closest('button')?.dataset.a;
+      if (a === 'ins') return insertMediaInDoc(m.name);
+      if (a === 'del') { if (confirm(`Supprimer « ${m.name} » ?`)) { const { removeMedia } = await import('./project.js'); await removeMedia(m.name); } return; }
+      selectMedia(m.name);
+    });
+    r.addEventListener('dblclick', () => insertMediaInDoc(m.name)); ul.append(r);
   });
+  const ml = S.project.mediaLinks || [];
+  const sec = document.createElement('div');
+  sec.innerHTML = `<div class="pane-head" style="border-top:1px solid var(--line)"><h3>Vidéos et audios <small style="color:var(--fg-2);font-weight:400">(${ml.length})</small></h3><button class="btn" id="addVid">${icon('plus')}<span>Catalogue</span></button></div>`;
+  ml.forEach((x) => {
+    const r = document.createElement('div'); r.className = 'row';
+    r.innerHTML = `${x.thumb ? `<img class="thumb" src="${esc(x.thumb)}" alt="" style="width:56px;height:32px">` : `<span class="thumb" style="width:56px;height:32px;display:grid;place-items:center">${x.audio ? '♪' : '▶'}</span>`}<span class="t"><b>${esc(x.title)}</b><small>${x.audio ? 'Audio' : 'Vidéo'}</small></span>
+      <span class="acts show"><button class="mini" data-a="ins" title="Insérer le lien dans le document">${icon('link', 15)}</button>${(x.files || []).length ? '<button class="mini" data-a="dl" title="Télécharger">⬇</button>' : ''}<button class="mini" data-a="del" title="Retirer de la liste">${icon('trash', 15)}</button></span>`;
+    r.addEventListener('click', async (e) => {
+      const a = e.target.closest('button')?.dataset.a; if (!a) return;
+      if (a === 'ins') { S.editor.restoreSelection?.(); S.editor.applyLink({ type: 'video', video: x.href, text: S.editor.selectedText?.() || x.title }); toast('Lien inséré.'); }
+      if (a === 'dl') { const { openDownload } = await import('./jwapi.js'); openDownload(x.files[0].url); }
+      if (a === 'del') { S.project.mediaLinks = ml.filter((y) => y.id !== x.id); changed('medialinks'); renderMedia(); }
+    });
+    sec.append(r);
+  });
+  p.querySelector('.pane-foot').before(sec);
+  $('#addVid', p).addEventListener('click', async () => { const { openCatalog } = await import('./library.js'); openCatalog({ tab: 'video' }); });
   $('#addImg', p).addEventListener('click', async () => {
     const files = await pickFile('image/*', true); if (!files.length) return;
     for (const f of files) { const name = nextImageName(extOf(f)); await addMedia(name, new Uint8Array(await f.arrayBuffer())); }
@@ -160,7 +198,7 @@ export function renderMedia() {
 // ------------------------------------------------------------------------------------------------ EXTRAITS
 export function renderExtracts() {
   const p = pane('extracts'); const xs = S.project.extracts;
-  p.innerHTML = `<div class="pane-head"><h3>Extraits <small style="color:var(--fg-2);font-weight:400">(${xs.length})</small></h3><button class="btn" id="addX">${icon('plus')}<span>Nouveau</span></button></div>
+  p.innerHTML = `<div class="pane-head"><h3>Extraits <small style="color:var(--fg-2);font-weight:400">(${xs.length})</small></h3><button class="btn" id="addX">${icon('plus')}<span>Nouveau</span></button><button class="btn" id="catX" title="Choisir dans une publication du catalogue">${icon('globe')}<span>Catalogue</span></button></div>
     <div class="note" style="margin:8px">Un <b>extrait</b> est le texte qui s’affiche quand on touche un renvoi vers une autre publication ou la Bible. Créez-le ici, puis utilisez <b>Lien › Extrait</b> dans le texte.</div><div class="pane-body" id="xlist"></div>`;
   const ul = $('#xlist', p);
   if (!xs.length) ul.innerHTML = '<div class="empty">Aucun extrait.</div>';
@@ -176,6 +214,7 @@ export function renderExtracts() {
     ul.append(r);
   });
   $('#addX', p).addEventListener('click', async () => { const x = await editExtract(null); if (x) renderExtracts(); });
+  $('#catX', p).addEventListener('click', async () => { const { openCatalog } = await import('./library.js'); await openCatalog({ tab: 'pubs' }); renderExtracts(); });
 }
 
 // ------------------------------------------------------------------------------------------------ RECHERCHE
@@ -201,10 +240,33 @@ export function renderSearch() {
   $('#sq', p).addEventListener('input', run); if (prev) run();
 }
 
+function initResize() {
+  const h = $('#sideResize'); const w = +localStorage.getItem('jwc.sideW') || 0; if (w) document.documentElement.style.setProperty('--side-w', w + 'px');
+  h.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); h.setPointerCapture(e.pointerId); h.classList.add('drag');
+    const move = (ev) => { const x = Math.min(720, Math.max(260, ev.clientX - $('#rail').getBoundingClientRect().right)); document.documentElement.style.setProperty('--side-w', x + 'px'); localStorage.setItem('jwc.sideW', x); };
+    const up = () => { h.classList.remove('drag'); h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); };
+    h.addEventListener('pointermove', move); h.addEventListener('pointerup', up);
+  });
+}
+export function renderStruct() {
+  const p = pane('struct'); if (!S.project) return; const prof = profileOf(S.project.meta);
+  p.innerHTML = `<div class="pane-head"><h3>${prof.em} ${esc(prof.label)}</h3></div><div class="note" style="margin:8px">${esc(prof.desc)}</div><div class="pane-body" id="stbody"></div>`;
+  const body = $('#stbody', p);
+  if ((prof.actions || []).length) {
+    const box = document.createElement('div'); box.style.cssText = 'display:flex;flex-direction:column;gap:6px;padding:4px 2px 10px';
+    prof.actions.forEach((a) => { const b = document.createElement('button'); b.className = 'btn'; b.style.justifyContent = 'flex-start'; b.innerHTML = `${icon('plus', 16)}<span style="display:inline">${esc(a.label)}</span>`; b.addEventListener('click', () => { flush(); a.run(); toast('Fait.'); }); box.append(b); });
+    body.append(box);
+  }
+  const m = S.project.meta; const info = document.createElement('div'); info.className = 'note';
+  info.innerHTML = `<b>${esc(m.symbol)}</b> · ${m.year}${m.issueTagNumber ? ' · édition ' + String(m.issueTagNumber).slice(0, 6) : ''} · ${S.project.docs.length} document(s)<br>Catégorie : ${esc(m.publicationType)} (${esc(m.categorySymbol)})`; body.append(info);
+  if (prof.struct) prof.struct(body, { $, toast });
+}
 export function initSidebar() {
-  $$('#rail button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
-  const all = () => { renderDocs(); renderMenu(); renderMedia(); renderExtracts(); renderSearch(); };
+  initResize();
+  $$('#rail button').forEach((b) => b.addEventListener('click', async () => { if (b.dataset.tab === 'catalog') { const { openCatalog } = await import('./library.js'); return openCatalog(); } showTab(b.dataset.tab); }));
+  const all = () => { renderDocs(); renderMenu(); renderMedia(); renderExtracts(); renderSearch(); renderStruct(); };
   on('project', all); on('doc', () => { renderDocs(); }); on('menu', renderMenu); on('media', renderMedia); on('selection', () => { if (pane('media').classList.contains('active')) renderMedia(); });
-  on('extracts', renderExtracts);
+  on('extracts', renderExtracts); on('medialinks', renderMedia);
   on('changed', (w) => { if (w === 'docmeta') renderDocs(); });
 }

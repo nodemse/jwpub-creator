@@ -5,20 +5,37 @@ Le rendu de l'éditeur utilise `collector.css`, comme le lecteur.
 
 **Tester :** https://nodemse.github.io/jwpub-creator/
 
-## Fonctions
-- **Éditeur visuel** : barre d'outils avec état actif (gras, italique, style du bloc courant), barre d'état avec fil d'Ariane, recherche/remplacement (Ctrl+F).
-- **Base MEPS intégrée** (`assets/mepsunit.jwdat`) : 1453 langues, noms de livres bibliques, calcul des identifiants de versets.
-- **Menu de la publication** : onglets › groupes › documents, renommage, glisser-déposer, indentation.
-- **Liens** : versets (validés), documents de la publication, extraits de publication, vidéo/audio, web ; détection automatique des versets.
-- **Extraits** : bibliothèque d'extraits (publication ou Bible), insérables comme liens.
-- **Images** : légende, crédit, catégorie, contrainte de taille, zoom, remplacement.
-- **Propriétés** complètes de la publication et des documents (catégorie, attributs, classe de document, pages, identifiant MEPS…).
-- **Index de recherche** plein texte généré.
-- **Import** d'un `.jwpub` existant (menu, extraits, médias, propriétés), projets sauvegardés dans le navigateur (IndexedDB), sauvegarde/restauration en `.zip`.
+## Un type de publication = une interface
+À la création, on choisit un type ; il détermine la structure de départ, les blocs du menu **Insérer** et l'onglet **Structure** :
 
-## Limites
-- Index de recherche non identique octet pour octet à l'officiel ; compatibilité avec Everary non testée sur appareil.
-- Pas de textes du jour (DatedText).
-- Interface en français uniquement.
+| Type | Structure de départ | Spécifique |
+|---|---|---|
+| Livre / Brochure / Tract | couverture, page de titre, chapitres ou leçons | chapitres numérotés, encadrés, questions |
+| La Tour de Garde | couverture, sommaire, articles d'étude par semaine du mois | texte thème, cantique, question d'étude, révision |
+| Cahier Vie et ministère | une semaine = un document (classe 106) avec les 3 sections | sections Joyaux / Applique-toi / Vie chrétienne, parties (n°, durée), génération des semaines de la période |
+| Réveillez-vous ! | couverture, sommaire, articles | |
+| Bible | grille des 66 livres → un document par chapitre | versets numérotés d'après la base MEPS, tables `BibleBook` / `BibleChapter` / `BibleVerse` générées |
+
+Le fichier produit porte le nom officiel (`w_F_202701.jwpub`, `mwb_F_202701.jwpub`…).
+
+## Catalogue jw.org (onglet « Catalogue »)
+- **Publications** : toutes les publications, dans 883 langues (catalogue officiel du jour, fichiers `catalog/<langue>.json.gz`, mis à jour chaque semaine par `.github/workflows/catalog.yml` ou à la main avec `python3 tools/build_catalog.py`). Liens de téléchargement toujours à jour (.jwpub, PDF, EPUB, MP3, MP4).
+- **Extraits** : téléchargez le `.jwpub`, ouvrez-le ici, sélectionnez des paragraphes (ou des versets d'une Bible) → *Créer l'extrait*, *Insérer en citation* ou *Nouveau document*. Les publications ouvertes sont gardées sur l'appareil.
+- **Vidéos** : médiathèque de jw.org (catégories, filtre), insertion d'un lien `webpubvid://`, téléchargement dans toutes les qualités.
+- **Audio** : Bible audio (livre + chapitre) et audios d'une publication.
+
+> jw.org n'autorise pas la lecture directe des fichiers (.jwpub, vidéos) par une page web : on les télécharge avec un lien normal, puis on ouvre le .jwpub depuis l'ordinateur.
+
+## Éditeur
+- Barre d'outils avec état actif (gras, italique, style courant), fil d'Ariane, recherche/remplacement (Ctrl+F).
+- **Menu** de la publication : onglets › groupes › documents, titres lisibles, glisser-déposer, panneau redimensionnable.
+- **Médias** : images avec description, légende, crédit, catégorie, zoom ; insertion d'un clic, double-clic ou glisser-déposer dans le texte ; liste des vidéos/audios ajoutés.
+- **Liens** : versets (validés avec la base MEPS), documents, extraits, vidéo/audio, web ; détection automatique des versets.
+- Base **MEPS** intégrée (1453 langues, noms de livres, identifiants de versets), index de recherche plein texte généré, import d'un `.jwpub` existant.
+
+## Limites connues
+- Les tables Bible sont générées mais n'ont pas été vérifiées dans l'app officielle.
+- L'index de recherche n'est pas identique octet pour octet à l'officiel.
+- Pas de textes du jour (`DatedText`). Interface en français uniquement.
 
 Format décrit dans [JWPUB_FORMAT.md](JWPUB_FORMAT.md). Bibliothèques : fflate, sql.js (dossier `vendor/`).
