@@ -1,0 +1,210 @@
+// HTML brut de l'éditeur -> HTML « jwpub » + lignes annexes (paragraphes, notes, questions, citations, médias).
+import { parseBibleHref } from './bible.js';
+
+const BLOCK_TAGS = new Set(['P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6']);
+const LETTERS = (i) => 'abcdefghijklmnopqrstuvwxyz'[(i - 1) % 26].repeat(Math.floor((i - 1) / 26) + 1);
+const fix = (s) => s.replaceAll('&nbsp;', '\u00a0');
+const utf8 = new TextEncoder();
+const escText = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+export function parseFragment(html) {
+  const t = document.createElement('template');
+  t.innerHTML = html;
+  return t.content;
+}
+const serialize = (frag) => fix([...frag.childNodes].map((n) => (n.nodeType === 1 ? n.outerHTML : n.nodeType === 3 ? escText(n.data) : '')).join(''));
+const closest = (el, sel) => el.closest(sel);
+
+function pidOf(el) {
+  const e = el.closest('[data-pid]');
+  return e ? +e.getAttribute('data-pid') : 0;
+}
+
+/** Applique seulement les liens bibliques (utilisé par le bouton « Liens bibliques »). */
+export function autoLinkOnly(rawHtml, parser) {
+  const frag = parseFragment(rawHtml);
+  autoLinkBible(frag, parser, 'NWTR');
+  return serialize(frag);
+}
+
+function autoLinkBible(root, parser, version) {
+  const walk = (n) => {
+    for (const c of [...n.childNodes]) {
+      if (c.nodeType === 3) {
+        const ms = parser.find(c.data);
+        if (!ms.length) continue;
+        const parts = []; let last = 0;
+        for (const m of ms) {
+          if (m.start > last) parts.push(document.createTextNode(c.data.slice(last, m.start)));
+          const a = document.createElement('a');
+          a.setAttribute('href', `jwpub://b/${version}/${m.coords}`); a.className = 'b'; a.textContent = m.text;
+          parts.push(a); last = m.end;
+        }
+        if (last < c.data.length) parts.push(document.createTextNode(c.data.slice(last)));
+        c.replaceWith(...parts);
+      } else if (c.nodeType === 1) {
+        const t = c.tagName;
+        if (t === 'A' || t === 'TEXTAREA' || t === 'SCRIPT' || t === 'STYLE' || c.classList.contains('fn-symbol')) continue;
+        walk(c);
+      }
+    }
+  };
+  walk(root);
+}
+
+export function processDocument(rawHtml, ctx, docTitle = '') {
+  const issues = [];
+  const { media = new Map(), parser = null, resolveVerse = null, bibleVersion = 'NWTR' } = ctx;
+  const frag = parseFragment(rawHtml);
+
+  // -- nettoyage des artefacts de l'éditeur
+  frag.querySelectorAll('[data-editor-ui]').forEach((e) => e.remove());
+  frag.querySelectorAll('*').forEach((e) => {
+    for (const a of ['contenteditable', 'spellcheck', 'draggable', 'tabindex']) e.removeAttribute(a);
+    for (const a of [...e.attributes]) if (a.name.startsWith('data-editor')) e.removeAttribute(a.name);
+    [...e.classList].filter((c) => c.startsWith('ed-')).forEach((c) => e.classList.remove(c));
+    if (e.hasAttribute('class') && !e.classList.length) e.removeAttribute('class');
+  });
+  frag.querySelectorAll('textarea').forEach((t) => { t.textContent = ''; });
+  const zw = (n) => n.childNodes.forEach((c) => (c.nodeType === 3 ? (c.data = c.data.replace(/\u200b/g, '')) : zw(c)));
+  zw(frag);
+
+  // -- images
+  frag.querySelectorAll('img').forEach((img) => {
+    let src = img.getAttribute('src') || '';
+    if (src.startsWith('data:')) { issues.push({ doc: docTitle, msg: 'Image intégrée en base64 ignorée : utilisez le bouton Image.', error: true }); img.remove(); return; }
+    if (!src.startsWith('jwpub-media://')) {
+      const base = decodeURIComponent(src.split('?')[0].split('#')[0]).split('/').pop();
+      src = `jwpub-media://${base}`;
+    }
+    img.setAttribute('src', src);
+    const name = src.slice('jwpub-media://'.length);
+    const m = media.get(name);
+    if (!m) { issues.push({ doc: docTitle, msg: `Image « ${name} » introuvable dans la publication.`, error: true }); return; }
+    if (m.width) img.setAttribute('width', m.width);
+    if (m.height) img.setAttribute('height', m.height);
+    if (!img.hasAttribute('alt')) img.setAttribute('alt', '');
+  });
+
+  // -- notes de bas de page : renumérotation a, b, c… et reconstruction du bloc final
+  const oldBlocks = new Map();
+  frag.querySelectorAll('div.fn-ref').forEach((b) => oldBlocks.set(b.getAttribute('data-fnid') || '', b));
+  const calls = [...frag.querySelectorAll('span.fn[data-fnid]')].filter((e) => !e.classList.contains('tt'));
+  const newBlocks = []; let n = 0;
+  for (const call of calls) {
+    const oldP = oldBlocks.get(call.getAttribute('data-fnid'))?.querySelector('p');
+    if (!oldP) { issues.push({ doc: docTitle, msg: 'Appel de note sans texte de note : supprimé.' }); call.remove(); continue; }
+    n++;
+    call.setAttribute('data-fnid', n);
+    call.textContent = LETTERS(n);
+    const tt = document.createElement('span');
+    tt.id = `footnotesource${n}`; tt.className = 'tt fn'; tt.setAttribute('data-rel-fnid', n);
+    call.append(tt);
+    const blk = document.createElement('div');
+    blk.id = `footnote${n}`; blk.setAttribute('data-fnid', n); blk.className = 'fn-ref';
+    const p = document.createElement('p');
+    const sym = document.createElement('a'); sym.setAttribute('href', `#footnotesource${n}`); sym.className = 'fn-symbol'; sym.textContent = LETTERS(n);
+    p.append(sym, document.createTextNode(' '));
+    const body = oldP.cloneNode(true); body.querySelectorAll('a.fn-symbol').forEach((e) => e.remove());
+    [...body.childNodes].forEach((c) => p.append(c));
+    // retire l'espace de tête hérité
+    const f = p.childNodes[2]; if (f && f.nodeType === 3) f.data = f.data.replace(/^\s+/, '');
+    blk.append(p); newBlocks.push(blk);
+  }
+  frag.querySelectorAll('div.groupFootnote, div.fn-ref').forEach((e) => e.remove());
+  if (newBlocks.length) {
+    const g = document.createElement('div'); g.className = 'groupFootnote'; newBlocks.forEach((b) => g.append(b));
+    frag.append(document.createTextNode('\n'), g, document.createTextNode('\n'));
+  }
+
+  if (parser) autoLinkBible(frag, parser, bibleVersion);
+
+  // -- identifiants de paragraphes (p1, p2…) dans l'ordre du document
+  let pid = 0; const pidEls = [];
+  const walk = (node, under) => {
+    for (const c of node.children) {
+      const isPid = !under && (BLOCK_TAGS.has(c.tagName) || (c.tagName === 'DIV' && c.classList.contains('gen-field')));
+      if (isPid) { pid++; c.id = `p${pid}`; c.setAttribute('data-pid', pid); pidEls.push(c); }
+      else if (/^p\d+$/.test(c.id)) { c.removeAttribute('id'); c.removeAttribute('data-pid'); }
+      walk(c, under || isPid);
+    }
+  };
+  walk(frag, false);
+
+  // -- paragraphes numérotés et questions d'étude
+  let pnum = 0; const numToPid = new Map();
+  frag.querySelectorAll('p').forEach((p) => {
+    const s = p.querySelector(':scope > span.parNum');
+    if (!s) return;
+    pnum++;
+    s.setAttribute('data-pnum', pnum); s.innerHTML = `<strong>${pnum}</strong> `;
+    numToPid.set(pnum, pidOf(p)); p.removeAttribute('data-rel-pid');
+  });
+  const questions = []; const rel = new Map(); let qi = 0;
+  frag.querySelectorAll('p.qu').forEach((q) => {
+    const m = /^\s*(\d+)\s*(?:[-–]\s*(\d+))?\s*\./.exec(q.textContent);
+    if (!m) { issues.push({ doc: docTitle, msg: 'Question sans numéro (« 1. Texte… ») : non reliée à un paragraphe.' }); return; }
+    const a = +m[1], b = m[2] ? +m[2] : a, target = numToPid.get(a);
+    if (target == null) { issues.push({ doc: docTitle, msg: `La question « ${m[0].trim()} » ne correspond à aucun paragraphe numéroté.` }); return; }
+    qi++;
+    for (let k = a; k <= b; k++) { const t = numToPid.get(k); if (t != null) { if (!rel.has(t)) rel.set(t, []); rel.get(t).push(pidOf(q)); } }
+    questions.push({ index: qi, pid: pidOf(q), target, label: a });
+  });
+  rel.forEach((v, k) => frag.querySelector(`[data-pid="${k}"]`)?.setAttribute('data-rel-pid', `[${v.join(',')}]`));
+  questions.forEach((q) => { q.html = fix(frag.querySelector(`[data-pid="${q.pid}"]`).outerHTML); });
+
+  // -- citations bibliques
+  const citations = []; const otherLinks = []; let block = 0, element = 0, lastPid = -1, plain = 0;
+  const offsets = new Map();
+  const offs = (node) => node.childNodes.forEach((c) => { if (c.nodeType === 3) plain += c.data.length; else if (c.nodeType === 1) { if (c.tagName === 'A') offsets.set(c, plain); offs(c); } });
+  offs(frag);
+  for (const a of frag.querySelectorAll('a')) {
+    const href = a.getAttribute('href') || '';
+    if (a.classList.contains('b') && href.startsWith('jwpub://b/')) {
+      const c = parseBibleHref(href);
+      if (!c) { issues.push({ doc: docTitle, msg: `Lien biblique illisible : ${href}` }); continue; }
+      const p = pidOf(a);
+      if (p !== lastPid) { block++; element = 0; lastPid = p; }
+      element++;
+      a.setAttribute('data-bid', `${block}-${element}`);
+      let first = 0, last = 0;
+      if (resolveVerse) {
+        const ids = resolveVerse(c.book, c.chapter, c.verse, c.chapterEnd, c.verseEnd);
+        if (ids) { first = ids.first; last = ids.last; } else issues.push({ doc: docTitle, msg: `Verset introuvable : « ${a.textContent} ».` });
+      }
+      citations.push({ block, element, pid: p, sort: offsets.get(a) ?? 0, link: href, first, last });
+    } else if (href.startsWith('jwpub://') || href.startsWith('http')) otherLinks.push(href);
+  }
+
+  // -- médias
+  const mediaUses = [...frag.querySelectorAll('img')].map((img) => {
+    const fig = img.closest('figure'); const cap = fig?.querySelector('figcaption p');
+    return { fileName: (img.getAttribute('src') || '').replace('jwpub-media://', ''), alt: img.getAttribute('alt') || '', captionText: cap ? cap.textContent.trim() : '', captionHtml: cap ? fix(cap.outerHTML) : null, pid: cap ? pidOf(cap) : null };
+  });
+
+  // -- contenu des notes pour la table Footnote
+  const footnotes = [];
+  for (const call of frag.querySelectorAll('span.fn[data-fnid]')) {
+    if (call.classList.contains('tt')) continue;
+    const idx = +call.getAttribute('data-fnid');
+    const ref = frag.querySelector(`div.fn-ref[data-fnid="${idx}"]`); if (!ref) continue;
+    const clone = ref.cloneNode(true);
+    clone.querySelectorAll('a.fn-symbol').forEach((e) => e.remove());
+    clone.classList.add('fcc');
+    clone.querySelectorAll('p').forEach((p) => { p.innerHTML = p.innerHTML.replace(/^\s+/, ''); });
+    footnotes.push({ index: idx, pid: pidOf(call), html: fix(clone.outerHTML) });
+  }
+
+  // -- sérialisation finale + positions d'octets
+  const out = serialize(frag);
+  const paragraphs = []; let cursor = 0, bytes = 0;
+  for (const e of pidEls) {
+    const s = fix(e.outerHTML); const i = out.indexOf(s, cursor);
+    if (i < 0) { issues.push({ doc: docTitle, msg: `Position du paragraphe ${e.getAttribute('data-pid')} introuvable.`, error: true }); continue; }
+    bytes += utf8.encode(out.slice(cursor, i)).length;
+    const begin = bytes; bytes += utf8.encode(s).length;
+    paragraphs.push({ pid: +e.getAttribute('data-pid'), begin, end: bytes });
+    cursor = i + s.length;
+  }
+  return { html: out, title: (frag.querySelector('h1')?.textContent || '').trim(), paragraphs, footnotes, questions, citations, media: mediaUses, otherLinks, issues };
+}

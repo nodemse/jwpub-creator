@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JWPUB Creator — créer des publications .jwpub</title>
+<link rel="stylesheet" href="css/DocumentStyle.css">
+<link rel="stylesheet" href="css/collector.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body class="cc-theme--light jw-new-design">
+<header id="topbar">
+  <button id="btnPanel" class="icon" title="Documents">☰</button>
+  <strong class="brand">JWPUB Creator</strong>
+  <span id="projName" class="projname"></span>
+  <span class="spacer"></span>
+  <button id="btnNew">Nouveau</button>
+  <button id="btnOpen">Ouvrir…</button>
+  <button id="btnProps">Propriétés</button>
+  <button id="btnBible" title="Pour résoudre les identifiants de versets">Bible…</button>
+  <button id="btnTheme" class="icon" title="Thème clair / sombre">◐</button>
+  <button id="btnGenerate" class="primary">⬇ Générer le .jwpub</button>
+</header>
+<div id="layout">
+  <aside id="panel">
+    <div class="panel-head"><strong>Documents</strong>
+      <span><button id="btnAddDoc" class="small">+ Ajouter</button></span></div>
+    <ul id="docList"></ul>
+    <div class="panel-foot">
+      <button id="btnCover" class="small">Couverture…</button>
+      <button id="btnBackup" class="small">Sauvegarder le projet</button>
+      <button id="btnProjects" class="small">Mes projets</button>
+    </div>
+  </aside>
+  <main id="main">
+    <div id="ed-toolbar" data-editor-ui></div>
+    <div id="ed-scroll"><article id="ed-article" class="document jwac showRuby ml-F ms-ROMAN dir-ltr" contenteditable="true" spellcheck="true"></article></div>
+  </main>
+</div>
+<div id="toast" role="status"></div>
+<input type="file" id="fileOpen" accept=".jwpub,.zip,.jwcproj" hidden>
+<input type="file" id="fileImage" accept="image/*" hidden>
+<input type="file" id="fileCover" accept="image/*" hidden>
+<input type="file" id="fileBible" accept=".jwpub" hidden>
+<dialog id="dlg"></dialog>
+<script src="vendor/fflate.js"></script>
+<script src="vendor/sql-wasm.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

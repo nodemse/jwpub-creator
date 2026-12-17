@@ -1,0 +1,2339 @@
+:root {
+    /* =======================================
+        DÉFINITION DES COULEURS (Mode Clair)
+        ======================================= */
+    --primary-color: #ffffff;
+
+    --color-yellow-rgb: 255, 243, 122;
+    --color-green-rgb: 183, 228, 146;
+    --color-blue-rgb: 152, 216, 255;
+    --color-pink-rgb: 246, 152, 188;
+    --color-orange-rgb: 255, 186, 138;
+    --color-purple-rgb: 193, 167, 226;
+    --color-red-rgb: 255, 150, 150;
+    --color-brown-rgb: 200, 175, 145;
+
+    --color-gray-rgb: 220, 220, 220;
+
+    --dialog-pad-x: 24px;
+    --dialog-pad-y: 15px;
+
+    /* Paliers de padding des contenus .layout-reading dans un dialog (selon la largeur du DIALOG) */
+    --dialog-layout-pad-s: 28px;   /* < 520px  */
+    --dialog-bg: #f7f7f5;
+    --dialog-header-bg: #f8f9fa;
+    --dialog-header-bg-active: #e9ecef;
+    --article-header-bg: #f1f1f1;
+    --title-color: #333333;
+
+    --publication-separator-color: rgba(0, 0, 0, 0.1);
+
+    --verse-tab-bar-border: rgba(0, 0, 0, 0.1);
+    --verse-tab-bar-bg: #f9f9f9;
+    --verse-tab-btn-color: #000000;
+    --verse-section-border: rgba(0, 0, 0, 0.08);
+    --verse-guide-row-bg: #dfdfdd;
+    --verse-xref-bg: #dfdfdd;
+    --footnote-bg: rgba(128, 128, 128, 0.15);
+    --verse-xref-border: rgba(0, 0, 0, 0.1);
+
+    --customize-btn-bg: #757575;
+    --customize-btn-color: white;
+
+    --svg-container-bg: #ecebe7;
+
+    --tag-bg: rgba(216, 216, 216, 0.5);;
+    --tag-close-color: inherit;
+    --suggestion-bg: #ffffff;
+    --suggestion-active-bg: rgba(52, 152, 219, 0.15);
+    --suggestion-border: rgba(0, 0, 0, 0.1);
+}
+
+/* =======================================
+    DÉFINITION DES COULEURS (Mode Sombre)
+    ======================================= */
+.cc-theme--dark {
+    --primary-color: #ffffff;
+
+    --color-yellow-rgb: 250, 217, 41;
+    --color-green-rgb: 129, 189, 79;
+    --color-blue-rgb: 95, 180, 239;
+    --color-pink-rgb: 219, 93, 141;
+    --color-orange-rgb: 255, 134, 46;
+    --color-purple-rgb: 146, 111, 189;
+    --color-red-rgb: 255, 80, 80;
+    --color-brown-rgb: 145, 100, 50;
+
+    --color-gray-rgb: 80, 80, 80;
+
+    --dialog-bg: #1d1d1d;
+    --dialog-header-bg: #2a2a2a;
+    --dialog-header-bg-active: #3d3d3d;
+    --article-header-bg: #000000;
+    --title-color: #ffffff;
+
+    --publication-separator-color: rgba(255, 255, 255, 0.1);
+
+    --verse-tab-bar-border: rgba(255, 255, 255, 0.2);
+    --verse-tab-bar-bg: #121212;
+    --verse-tab-btn-color: #ffffff;
+    --verse-section-border: rgba(255, 255, 255, 0.15);
+    --verse-guide-row-bg: #292929;
+    --verse-xref-bg: #292929;
+    --footnote-bg: rgba(128, 128, 128, 0.2);
+    --verse-xref-border: rgba(255, 255, 255, 0.1);
+
+    --customize-btn-bg: #8e8e8e;
+    --customize-btn-color: black;
+
+    --svg-container-bg: #202020;
+
+    --tag-bg: rgba(0, 0, 0, 0.3);
+    --tag-close-color: #e0e0e0;
+    --suggestion-bg: #333333;
+    --suggestion-active-bg: #4a4a4a;
+    --suggestion-border: rgba(255, 255, 255, 0.1);
+}
+
+html, body {
+    -webkit-user-select: none;
+    user-select: none;
+    overflow: hidden;
+    -webkit-tap-highlight-color: transparent;
+}
+
+body.selectable {
+    -webkit-user-select: text;
+    user-select: text;
+}
+
+#page-center .m,
+#page-center .fn,
+#page-center .vl {
+    cursor: pointer;
+}
+
+.article-dialog .m,
+.article-dialog .fn {
+    color: var(--du-color--textDefault, #626262) !important;
+}
+
+/* Exception : dans les dialogues de versets (showVerseDialog), les footnotes et
+   renvois marginaux restent bleus (couleur de lien) au lieu de gris */
+#verse-dialog .m,
+#verse-dialog .fn,
+.bibleCitation .m,
+.bibleCitation .fn {
+    color: var(--ds-link-color, #4a6da7) !important;
+}
+
+body.cc-theme--dark #verse-dialog .m,
+body.cc-theme--dark #verse-dialog .fn,
+body.cc-theme--dark .bibleCitation .m,
+body.cc-theme--dark .bibleCitation .fn {
+    color: #8da9d9 !important;
+}
+
+.article-dialog textarea,
+.article-dialog input {
+    pointer-events: none;
+    background-color: #f5f5f5;
+    color: #999999;
+}
+
+body.cc-theme--dark {
+    background-color: #121212;
+}
+
+body.cc-theme--light {
+    background-color: #ffffff;
+}
+
+img, a {
+    -webkit-touch-callout: none; 
+    -webkit-user-drag: none; 
+}
+
+#container {
+    display: flex;
+    height: 100%;
+    flex: 1;
+    width: 100%;
+    overflow: hidden;
+    position: relative;
+}
+
+.page {
+    /* 🔥 Chaque page occupe 1/3 du #container (qui fait 300% de large),
+       soit 100% de la largeur visible à l'écran. */
+    flex: 0 0 33.3334%;
+    width: 33.3334% !important;
+    min-width: 33.3334% !important; 
+    
+    height: 100vh !important;
+    overflow-x: hidden !important;
+    overflow-y: auto;
+    position: relative;
+    will-change: scroll-position;
+    overscroll-behavior-y: none;
+    -webkit-overflow-scrolling: auto;
+}
+
+#simple-page {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease-in-out;
+    height: 100vh !important;
+    overflow-x: hidden !important;
+    overflow-y: auto;
+    position: relative;
+    will-change: scroll-position;
+    
+    /* Masquer la barre de scroll tout en gardant le défilement */
+    scrollbar-width: none;        /* Firefox */
+    -ms-overflow-style: none;     /* Internet Explorer / Edge historique */
+}
+
+#simple-page::-webkit-scrollbar {
+    display: none;                /* Chrome, Safari, Opera */
+}
+
+#simple-page.visible {
+    opacity: 1 !important;
+    pointer-events: auto !important;
+}
+
+#page-center {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease-in-out;
+    min-width: 33.3334% !important; /* Aligné aussi */
+    max-width: 33.3334%;
+}
+
+#page-center.visible {
+    opacity: 1 !important;
+    pointer-events: auto !important;
+}
+
+/* Valeur résolue en px sur l'article lui-même : les enfants (image d'en-tête...) héritent de la même valeur */
+@property --art-pad {
+    syntax: '<length>';
+    inherits: true;
+    initial-value: 24px;
+}
+
+#article,
+#article-center,
+#article-left,
+#article-right {
+    container-type: inline-size;
+    position: relative;
+
+    --art-pad: clamp(24px, 5cqi, 48px);
+
+    padding-left: var(--art-pad);
+    padding-right: var(--art-pad);
+
+    width: 85ch;
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow: visible;
+}
+
+/* Image d'en-tête et blocs « jusqu'au bord » : débordent exactement du padding de l'article.
+   JwDocumentStyle.css utilise 16px en portrait mobile alors que le padding vaut 24px minimum : un liseré restait visible. */
+@media only screen and (max-width: 759px) {
+    #article.jwac.layout-reading > div.north_center:first-child:not(.dc-disableHeaderImageBleed),
+    #article.jwac.layout-reading header:first-of-type > div.north_center:first-child:not(.dc-disableHeaderImageBleed),
+    #article-center.jwac.layout-reading > div.north_center:first-child:not(.dc-disableHeaderImageBleed),
+    #article-center.jwac.layout-reading header:first-of-type > div.north_center:first-child:not(.dc-disableHeaderImageBleed),
+    #article-left.jwac.layout-reading > div.north_center:first-child:not(.dc-disableHeaderImageBleed),
+    #article-left.jwac.layout-reading header:first-of-type > div.north_center:first-child:not(.dc-disableHeaderImageBleed),
+    #article-right.jwac.layout-reading > div.north_center:first-child:not(.dc-disableHeaderImageBleed),
+    #article-right.jwac.layout-reading header:first-of-type > div.north_center:first-child:not(.dc-disableHeaderImageBleed) {
+        margin-left: calc(var(--art-pad) * -1);
+        margin-right: calc(var(--art-pad) * -1);
+    }
+
+    #article-center.jwac.layout-reading > div.north_center:first-child:not(.dc-disableHeaderImageBleed) figcaption,
+    #article-center.jwac.layout-reading > div.north_center:first-child:not(.dc-disableHeaderImageBleed) .imgCredit,
+    #article-center.jwac.layout-reading header:first-of-type > div.north_center:first-child:not(.dc-disableHeaderImageBleed) figcaption,
+    #article-center.jwac.layout-reading header:first-of-type > div.north_center:first-child:not(.dc-disableHeaderImageBleed) .imgCredit {
+        padding-left: var(--art-pad);
+        padding-right: var(--art-pad);
+    }
+
+    #article-center.jwac.layout-reading:not(.layout-sidebar) .dc-bleedToArticleEdge,
+    #article-center.jwac.layout-reading.layout-sidebar .dc-bleedToArticleEdge,
+    #article-left.jwac.layout-reading .dc-bleedToArticleEdge,
+    #article-right.jwac.layout-reading .dc-bleedToArticleEdge {
+        margin-left: calc(var(--art-pad) * -1);
+        margin-right: calc(var(--art-pad) * -1);
+    }
+}
+
+/* Petits écrans : collector.css remet 16px (32px dès 520px) dans les blocs .dc-paddingToContentEdge, alors que
+   .dc-bleedToArticleEdge (ci-dessus) recule de --art-pad (24px minimum). Le texte (légendes, titres de partie...)
+   commençait donc à gauche du bord du contenu, sous l'icône de note centrée à --art-pad / 2.
+   On aligne ce padding sur --art-pad. Les ID sont nécessaires pour l'emporter sur collector.css (chargé après). */
+@media only screen and (max-width: 759px) {
+    #article.jwac.layout-reading .dc-paddingToContentEdge,
+    #article-center.jwac.layout-reading .dc-paddingToContentEdge,
+    #article-left.jwac.layout-reading .dc-paddingToContentEdge,
+    #article-right.jwac.layout-reading .dc-paddingToContentEdge {
+        padding-left: var(--art-pad);
+        padding-right: var(--art-pad);
+    }
+
+    #article.jwac.layout-reading .dc-paddingToContentEdge--left,
+    #article-center.jwac.layout-reading .dc-paddingToContentEdge--left,
+    #article-left.jwac.layout-reading .dc-paddingToContentEdge--left,
+    #article-right.jwac.layout-reading .dc-paddingToContentEdge--left,
+    #article.jwac.layout-reading.dir-ltr .dc-paddingToContentEdge--inlineStart,
+    #article-center.jwac.layout-reading.dir-ltr .dc-paddingToContentEdge--inlineStart,
+    #article-left.jwac.layout-reading.dir-ltr .dc-paddingToContentEdge--inlineStart,
+    #article-right.jwac.layout-reading.dir-ltr .dc-paddingToContentEdge--inlineStart,
+    #article.jwac.layout-reading.dir-rtl .dc-paddingToContentEdge--inlineEnd,
+    #article-center.jwac.layout-reading.dir-rtl .dc-paddingToContentEdge--inlineEnd,
+    #article-left.jwac.layout-reading.dir-rtl .dc-paddingToContentEdge--inlineEnd,
+    #article-right.jwac.layout-reading.dir-rtl .dc-paddingToContentEdge--inlineEnd {
+        padding-left: var(--art-pad);
+    }
+
+    #article.jwac.layout-reading .dc-paddingToContentEdge--right,
+    #article-center.jwac.layout-reading .dc-paddingToContentEdge--right,
+    #article-left.jwac.layout-reading .dc-paddingToContentEdge--right,
+    #article-right.jwac.layout-reading .dc-paddingToContentEdge--right,
+    #article.jwac.layout-reading.dir-ltr .dc-paddingToContentEdge--inlineEnd,
+    #article-center.jwac.layout-reading.dir-ltr .dc-paddingToContentEdge--inlineEnd,
+    #article-left.jwac.layout-reading.dir-ltr .dc-paddingToContentEdge--inlineEnd,
+    #article-right.jwac.layout-reading.dir-ltr .dc-paddingToContentEdge--inlineEnd,
+    #article.jwac.layout-reading.dir-rtl .dc-paddingToContentEdge--inlineStart,
+    #article-center.jwac.layout-reading.dir-rtl .dc-paddingToContentEdge--inlineStart,
+    #article-left.jwac.layout-reading.dir-rtl .dc-paddingToContentEdge--inlineStart,
+    #article-right.jwac.layout-reading.dir-rtl .dc-paddingToContentEdge--inlineStart {
+        padding-right: var(--art-pad);
+    }
+}
+
+.article-container-wrapper {
+    container-type: inline-size;
+    container-name: jw-dialog; /* nommé : permet les @container basés sur la taille du dialog */
+    width: 100%;
+    position: relative;
+}
+
+.dialog-header-container {
+    color: var(--title-color);
+    background-color: var(--dialog-header-bg);
+}
+
+.dialog-header-container.active {
+    background-color: var(--dialog-header-bg-active);
+}
+
+.dialog-title-text {
+    flex: 0 1 auto;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1.2;
+    min-width: 0;
+    user-select: none;
+    cursor: move;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    touch-action: none;
+}
+
+.universal-dialog-window {
+    position: fixed;
+    background-color: var(--color-surface);
+    border: 1px solid rgba(0, 0, 0, 0.15);
+    border-radius: 16px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    z-index: 9999;
+    transition: opacity 0.2s ease; 
+}
+
+.universal-dialog-window.is-sidebar {
+    position: relative !important;
+    top: 0 !important;
+    left: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    max-height: 100% !important;
+    border-radius: 0 !important;
+    border-left: 1px solid rgba(0, 0, 0, 0.15);
+    border-top: none !important;
+    border-right: none !important;
+    border-bottom: none !important;
+    box-shadow: none !important;
+    transform: none !important;
+}
+
+.universal-dialog-window.is-fullscreen {
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+}
+
+.universal-dialog-window:not(.is-sidebar) {
+    max-height: 65vh; 
+    max-width: 500px;
+    width: 100%;
+}
+
+.dialog-btn-fullscreen::before {
+    content: none !important; 
+}
+
+.dialog-btn-fullscreen {
+    font-family: inherit !important;
+    font-size: 20px;
+}
+
+#dialog-taskbar-container {
+    position: fixed;
+    bottom: 10px;
+    left: 10px;
+    display: flex;
+    flex-direction: row !important;
+    flex-wrap: wrap-reverse !important;
+    justify-content: flex-start;
+    align-items: flex-end;
+    gap: 8px;
+    z-index: 9999;
+    pointer-events: none;
+    overflow: visible;
+}
+
+#dialog-taskbar-container .dialog-taskbar-item {
+    pointer-events: auto;
+    flex-shrink: 0;
+}
+
+.dialog-taskbar-item {
+    pointer-events: auto;
+    background: var(--dialog-header-bg, #f8f9fa);
+    border: 1px solid rgba(0, 0, 0, 0.2);
+    border-radius: 6px;
+    color: var(--title-color, #333333);
+    padding: 6px 12px;
+    font-size: 13px;
+    font-weight: bold;
+    cursor: pointer;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+    max-width: 200px;
+}
+
+.dialog-taskbar-item .taskbar-text {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 150px;
+}
+
+.dialog-taskbar-item:hover {
+    background: var(--dialog-header-bg-active, #e9ecef);
+}
+
+.dialog-taskbar-item .taskbar-icon {
+    font-size: 12px;
+}
+
+.universal-dialog-window.is-sidebar .dialog-controls {
+    display: none !important;
+}
+
+.universal-dialog-window * {
+    box-sizing: border-box !important;
+}
+
+.dialog-header-zone {
+    background-color: var(--dialog-header-bg, #f8f9fa);
+    height: 45px;
+    min-height: 45px;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+    color: var(--title-color, #333333);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 10px;
+    user-select: none;
+    touch-action: none;
+    -webkit-user-drag: none;
+}
+
+.dialog-header-zone.active {
+    background-color: var(--dialog-header-bg-active, #e9ecef);
+}
+
+.dialog-title-nav-wrapper {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+    justify-content: flex-start;
+}
+
+.dialog-chevron-btn {
+    font-size: 14px;
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: var(--title-color, #333333);
+    padding: 4px 8px;
+    border-radius: 4px;
+}
+
+.dialog-chevron-btn:disabled {
+    display: none;
+}
+
+.dialog-tab-close-btn {
+    font-size: 4px;
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: var(--title-color, #333333);
+    padding: 2px 4px;
+}
+
+/* Écart minimal entre la croix de l'onglet et le plein écran : au moins celui entre plein écran et croix du dialog (8px) */
+.dialog-title-nav-wrapper {
+    margin-inline-end: 8px;
+    min-width: 0;
+}
+
+.dialog-resize-handle {
+    position: absolute;
+    bottom: 0;
+    right: 0;
+    width: 28px;
+    height: 28px;
+    cursor: se-resize;
+    z-index: 9999;
+    background: linear-gradient(135deg, transparent 70%, rgba(0, 0, 0, 0.3) 70%);
+    touch-action: none;
+    -webkit-user-drag: none;
+}
+
+.universal-dialog-window.is-fullscreen .dialog-resize-handle,
+.universal-dialog-window.is-sidebar .dialog-resize-handle {
+    display: none;
+}
+
+.cc-theme--dark .dialog-resize-handle {
+    background: linear-gradient(135deg, transparent 70%, rgba(255, 255, 255, 0.4) 70%);
+}
+
+.article-header-bar,
+.article-header-bar-title,
+.article-header-bar-subtitle,
+.article-header-bar-arrow,
+.dialog-header-zone  {
+    -webkit-user-select: none !important; /* Pour Safari sur macOS / iOS */
+    -moz-user-select: none !important;    /* Pour Firefox */
+    -ms-user-select: none !important;     /* Pour les anciens IE/Edge */
+    user-select: none !important;         /* Standard */
+}
+
+.article-header-bar {
+    background-color: var(--article-header-bg);
+    display: flex;
+    align-items: center;
+}
+
+.article-header-bar-title {
+    color: var(--title-color);
+    font-size: 14px;
+    font-weight: 700;
+    margin-top: 2px;
+    margin-bottom: 2px;
+    line-height: 1.3;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.article-header-bar-subtitle {
+    font-size: 12px;
+    opacity: 0.9;
+    line-height: 1.4;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.article-header-bar-arrow {
+    font-size: 20px;
+    margin-inline-start: 10px;
+    margin-inline-end: 5px;
+    flex-shrink: 0;
+}
+
+.article-dialog {
+    background-color: var(--dialog-bg) !important;
+    width: 75ch; 
+    max-width: 100%;
+    box-sizing: border-box;
+    padding-left: var(--dialog-pad-x);
+    padding-right: var(--dialog-pad-x);
+    user-select: text !important;
+    -webkit-user-select: text !important;
+}
+
+/* Surlignage dans les dialogs (extraits, versets...) : même geste que la page principale.
+   Mobile : la sélection native du navigateur est coupée, c'est l'appui long + loupe + poignées qui prend le relais.
+   Desktop (body.selectable) : sélection souris native, puis barre d'outils. */
+body:not(.selectable) .article-dialog,
+body:not(.selectable) .article-dialog .word,
+body:not(.selectable) .article-dialog .punctuation,
+body:not(.selectable) .article-dialog .escape {
+    user-select: none !important;
+    -webkit-user-select: none !important;
+    -webkit-touch-callout: none;
+}
+
+/* Les mots mis en surbrillance par le surlignage ne doivent pas être décalés par les poignées de sélection */
+.article-dialog .word.selected,
+.article-dialog .punctuation.selected,
+.article-dialog .escape.selected {
+    position: relative;
+    overflow: visible;
+}
+
+/* Padding fixe de tout contenu HTML affiché dans un dialog (extraits, versets, messages vides...) */
+.extract-publication {
+    padding-top: var(--dialog-pad-y);
+    padding-bottom: var(--dialog-pad-y);
+    box-sizing: border-box;
+}
+
+.dialog-padded {
+    padding: var(--dialog-pad-y) var(--dialog-pad-x);
+    box-sizing: border-box;
+}
+
+.contentContainer {
+    background-color: var(--dialog-bg) !important;
+    font-size: 0.9rem;
+    flex-grow: 1;
+    min-height: 0;
+    overflow-x: auto;
+    overflow-y: auto;
+}
+
+.publication-extract-separator {
+    height: 3px;
+    background-color: var(--publication-separator-color);
+    margin: 12px 0;
+}
+
+.publication-extract-cover {
+    height: 48px;
+    width: 48px;
+    min-width: 48px;
+    min-height: 48px;
+    margin-inline-end: 12px;
+    user-select: none;
+}
+
+.publication-extract-cover.is-image {
+    object-fit: cover;
+    display: block;
+}
+
+.publication-extract-cover.is-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;   
+}
+
+body.cc-theme--light .publication-extract-cover.is-icon {
+    background-color: #8e8e8e;
+    color: #ffffff;
+}
+
+body.cc-theme--dark .publication-extract-cover.is-icon {
+    background-color: #292929;
+    color: #e0e0e0;
+}
+
+.verse-info-tab-bar {
+    display: flex;
+    border-bottom: 1px solid var(--verse-tab-bar-border);
+    background-color: var(--verse-tab-bar-bg);
+}
+
+.verse-info-tab-btn {
+    flex: 1;
+    padding: 10px;
+    border: none;
+    background: none;
+    cursor: pointer;
+    font-size: 30px;
+    color: var(--verse-tab-btn-color);
+    border-bottom: 2px solid transparent;
+}
+
+.verse-info-tab-btn.is-active {
+    border-bottom: 2px solid var(--verse-tab-btn-color);
+}
+
+.verse-info-section-header {
+    padding: 10px 12px 6px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    opacity: 0.5;
+}
+
+.customize-btn {
+    display: block;
+    padding: 6px 30px;
+    margin: 16px auto 20px;
+    border: none;
+    cursor: pointer;
+    font-size: 16px;
+    text-align: center;
+    background-color: var(--customize-btn-bg);
+    color: var(--customize-btn-color);
+    transition: background-color 0.2s ease;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+    user-select: none;
+}
+
+.base-research-guide {
+    padding: var(--dialog-pad-y) var(--dialog-pad-x);
+    border-bottom: 1px solid var(--publication-separator-color);
+}
+
+.base-research-guide-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.base-research-guide-title {
+    font-weight: bold;
+    color: var(--title-color);
+}
+
+.base-research-guide-text {
+    margin: 10px 0 0;
+}
+
+.base-research-guide-btn {
+    display: block;
+    padding: 6px 30px;
+    margin: 14px auto 4px;
+    border: none;
+    cursor: pointer;
+    font-size: 16px;
+    background-color: var(--customize-btn-bg);
+    color: var(--customize-btn-color);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+    user-select: none;
+}
+
+.no-bible-block {
+    padding: 16px 16px 8px;
+    text-align: center;
+}
+
+.no-bible-text {
+    margin: 0 0 4px;
+    line-height: 1.4;
+    opacity: 0.8;
+}
+
+.svg-wrapper-container {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100%;
+    width: 100%;
+    background-color: var(--svg-container-bg);
+    box-sizing: border-box;
+    /* PAS de scroller imbriqué : c'est .page qui scrolle. L'ancien overflow-y:auto créait un 2e scroller
+       dans le 1er (saccades, gestes perdus). "clip" coupe le contenu zoomé sans créer de scroll container
+       (le "hidden" juste avant sert de repli pour les vieilles WebView). */
+    overflow-x: hidden;
+    overflow-x: clip;
+    overflow-y: visible;
+}
+
+.zoomable-content {
+    background-color: #ffffff;
+    height: auto;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2);
+    line-height: 0;
+    display: flex;
+    flex-direction: column;
+    /* Scale 1 : le scroll vertical est NATIF, le JS gère l'horizontal (changement de page) et le pinch */
+    touch-action: pan-y;
+    /* Zoom par MISE EN PAGE : --zoom (posée par le JS) multiplie la largeur. Aucun transform, aucun calque GPU. */
+    width: calc(100% * var(--zoom, 1)) !important;
+    max-width: none;
+    flex: none;
+    transition: opacity 0.15s ease;
+}
+
+/* Zoomé : la PAGE (.page, un seul scroller) défile en natif dans les deux sens ; le conteneur laisse déborder l'image */
+.svg-wrapper-container.is-zoomed {
+    overflow: visible;
+    align-items: flex-start;
+}
+
+.page.image-zoomed {
+    overflow-x: auto !important;
+    scrollbar-width: none;
+}
+
+.page.image-zoomed::-webkit-scrollbar {
+    display: none;
+}
+
+.svg-wrapper-container.is-zoomed .zoomable-content {
+    touch-action: pan-x pan-y;
+}
+
+/* Invisible tant que les images ne sont pas décodées : plus de "barre blanche" (fond blanc + ombre)
+   qui apparaissait avant l'arrivée de l'image. */
+.zoomable-content.is-loading {
+    opacity: 0;
+}
+
+/* Même fondu à l'apparition d'une page TEXTE */
+@keyframes pageFadeIn {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+}
+
+.page-fade-in {
+    animation: pageFadeIn 0.15s ease-out backwards;
+}
+
+/* .publication-extract-cover impose 48x48 min + marge (style des vignettes) : sans image chargée,
+   cela donnait une barre blanche de 48px. On neutralise ici pour les pages SVG. */
+.svg-wrapper-container img,
+.svg-wrapper-container img.publication-extract-cover {
+    width: 100%;
+    height: auto;
+    min-width: 0;
+    min-height: 0;
+    margin: 0;
+    display: block;
+    object-fit: contain;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-drag: none;
+}
+
+.note-indicator {
+    position: absolute;
+    width: 16px;
+    height: 16px;
+    left: calc(var(--art-pad) / 2);
+    transform: translateX(-50%);
+}
+
+.note-indicator.at-right {
+    left: auto;
+    right: calc(var(--art-pad) / 2);
+    transform: translateX(50%);
+}
+
+.article-dialog .note-indicator {
+    left: 4px;
+    transform: none;
+}
+
+.article-dialog .note-indicator.at-right {
+    left: auto;
+    right: 4px;
+    transform: none;
+}
+
+.article-dialog .fn-symbol {
+    font-family: WTFootnote !important;
+    line-height: 1;
+    text-indent: 0;
+    text-align: center;
+    padding-left: 4px;
+    padding-right: 4px;
+  }
+
+.nav-arrow {
+    position: fixed;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 30px;
+    height: 40px;
+    background-color: rgba(0, 0, 0, 0.2);
+    color: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.5rem;
+    cursor: pointer;
+    z-index: 1000;
+    user-select: none;
+}
+
+.nav-arrow:hover {
+    background-color: rgba(0, 0, 0, 0.5);
+    width: 35px;
+}
+
+#arrow-left {
+    left: 0;
+}
+
+#arrow-right {
+    right: 0;
+}
+
+.scroll-bar {
+    position: absolute;
+    top: 56px;
+    right: 0px;
+    width: 30px;
+    height: 55px;
+    z-index: 999;
+    left: auto;
+}
+
+body.ltr .scroll-bar {
+    right: 0px;
+    left: auto;
+    transform: none;
+}
+
+body.rtl .scroll-bar {
+    right: auto;
+    left: 0px;
+    transform: scaleX(-1);
+}
+
+.floating-button {
+    position: fixed;
+    right: 20px;
+    left: auto;
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    line-height: 1;
+    font-size: 25px;
+    background-color: var(--primary-color);
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    z-index: 9999;
+    user-select: none;
+    transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+body.cc-theme--light .floating-button {
+    color: #ffffff;
+}
+
+body.cc-theme--dark .floating-button {
+    color: #333333;
+}
+
+body.rtl .floating-button {
+    right: auto;
+    left: 20px;
+}
+
+body.ltr .floating-button {
+    right: 20px;
+    left: auto;
+}
+
+#magnifier-wrapper {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 9999;
+    pointer-events: none;
+    will-change: transform;
+}
+
+.hide {
+    opacity: 0;
+}
+
+#magnifier {
+    width: 120px;
+    height: 45px;
+    border-radius: 8px;
+    overflow: hidden;
+    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
+}
+
+#magnifier-wrapper::after {
+    content: "";
+    position: absolute;
+    bottom: -14px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 0;
+    height: 0;
+    border-left: 9px solid transparent;
+    border-right: 9px solid transparent;
+    border-top: 14px solid #333;
+}
+
+#magnifier-wrapper::before {
+    content: "";
+    position: absolute;
+    bottom: -10px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 0;
+    height: 0;
+    border-left: 7px solid transparent;
+    border-right: 7px solid transparent;
+    border-top: 10px solid white;
+    z-index: 1;
+}
+
+#magnifier-content {
+    position: relative;
+    width: 100%;
+    height: 100%;
+}
+
+#magnifier-content > div {
+    width: 100vw !important; 
+}
+
+body.cc-theme--dark #magnifier {
+    background-color: #121212;
+    border: 2px solid #ffffff;
+}
+
+body.cc-theme--light #magnifier {
+    background-color: #ffffff;
+    border: 2px solid #5f5a57;
+}
+
+.bookmark-icon {
+    position: absolute;
+    width: 23px;
+    height: 26px;
+    z-index: 999;
+}
+
+::selection {
+    background-color: rgba(66, 236, 241, 0.3) !important;
+    background-size: auto 75%;
+}
+
+.word.searched {
+    background-color: rgba(255, 185, 46, 0.4);
+    transition: background-color 0.3s ease;
+    border-radius: 3px; 
+}
+
+.word.searched.active {
+    background-color: rgba(255, 150, 0, 0.9);
+    font-weight: bold;
+    border: 1px solid #d97706;
+}
+
+.word.selected,
+.punctuation.selected,
+.escape.selected {
+    background-color: rgba(66, 236, 241, 0.3);
+    position: relative;
+    overflow: visible;
+}
+
+.handle {
+    position: absolute;
+    pointer-events: auto;
+    z-index: 9999;
+    width: 20px !important;
+    height: 20px !important;
+    min-width: 20px !important;
+    min-height: 20px !important;
+    object-fit: fill;
+}
+
+.handle-left.word,
+.handle-left.punctuation {
+    bottom: -20px;
+    left: -20px;
+}
+
+.handle-right.word,
+.handle-right.punctuation {
+    bottom: -20px;
+    right: -20px;
+}
+
+a {
+    text-decoration: none !important;
+    transition: background 0.3s ease !important;
+    -webkit-touch-callout: none !important;
+}
+
+/* Fond gris des liens touchés (comportement d'origine : footnotes, renvois de versets, extraits...).
+   Exceptions :
+   - les boutons (dc-button--*) gardent leur style
+   - les icônes de notes personnelles ne sont pas grisées
+   - les liens dans les dialogues de versets (#verse-dialog, .bibleCitation)
+   - les liens dans les notes personnelles ([note-guid])
+   - les liens qui sont eux-mêmes surlignés ([block-range-id])
+*/
+a:not([class*="dc-button"]):not(.note-indicator):not([block-range-id]):hover,
+a:not([class*="dc-button"]):not(.note-indicator):not([block-range-id]):active,
+a:not([class*="dc-button"]):not(.note-indicator):not([block-range-id]):visited,
+a:not([class*="dc-button"]):not(.note-indicator):not([block-range-id]):focus {
+    border: none !important;
+    background: var(--footnote-bg) !important;
+    outline: none !important;
+}
+
+/* Pas de fond gris (ni au toucher, ni pendant que la fenêtre du lien est ouverte = .link-open) sur les liens :
+   - des notes personnelles (.note-content)
+   - des dialogues de versets (#verse-dialog, .bibleCitation)
+   - surlignés : le surlignage est porté par les <span> à l'intérieur du lien (a:has([block-range-id])),
+     par le lien lui-même, ou par un parent. Le surlignage reste visible, comme dans JW Library.
+   Le :is() externe prend la spécificité de son argument le plus fort (#verse-dialog a = 1,0,1) : la règle
+   l'emporte sur le sélecteur général ci-dessus (0,4,1) et sur .link-open plus bas. */
+:is(.note-content a, #verse-dialog a, .bibleCitation a, [block-range-id] a, a[block-range-id], a:has([block-range-id])):is(:hover, :active, :focus, :visited, .link-open) {
+    background: transparent !important;
+    border: none !important;
+}
+
+/* Bouton primaire : on ne touche PAS à sa couleur. Le JS (pinPrimaryButtons) relève sa couleur au repos et la
+   copie dans --pin-*; ces règles ne font que la réappliquer pendant hover / active / focus / visited. */
+.dc-button--primary[data-pinned]:hover,
+.dc-button--primary[data-pinned]:active,
+.dc-button--primary[data-pinned]:focus,
+.dc-button--primary[data-pinned]:focus-visible,
+.dc-button--primary[data-pinned]:visited,
+.dc-button--primary[data-pinned].link-open {
+    background-color: var(--pin-bg) !important;
+    color: var(--pin-fg) !important;
+    border-color: var(--pin-bd) !important;
+    filter: none !important;
+    opacity: 1 !important;
+}
+
+/* Bouton primaire : aucun état visuel permanent après interaction (focus / actif / survol / visité) */
+a[class*="dc-button"]:focus,
+a[class*="dc-button"]:focus-visible,
+a[class*="dc-button"]:visited {
+    outline: none !important;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.dc-button--primary:focus,
+.dc-button--primary:active,
+.dc-button--primary:visited {
+    outline: none !important;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.toolbar {
+    position: absolute;
+    border-radius: 6px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+    white-space: nowrap;
+    display: flex;
+    opacity: 0;
+    transition: opacity 0.1s ease-in;
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: 100vw;
+    pointer-events: auto;
+    /* Scroll horizontal automatique : ne s'active que si les boutons ne
+       tiennent pas dans max-width (donc uniquement quand il manque de la
+       place à l'écran). Si tout tient, aucun scroll n'apparaît. */
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none; /* Firefox */
+    -ms-overflow-style: none; /* IE/Edge */
+}
+
+.toolbar::-webkit-scrollbar {
+    display: none;
+}
+
+body.cc-theme--light .toolbar {
+    background-color: #ffffff;
+}
+
+body.cc-theme--dark .toolbar {
+    background-color: #424242;
+}
+
+.toolbar-button {
+    font-size: 24.5px !important;
+    padding: 9px !important;
+    background: none;
+    border: none;
+    -webkit-tap-highlight-color: transparent;
+    color: var(--toolbar-button-color, #4f4f4f);
+}
+
+body.cc-theme--light .toolbar-button {
+    --toolbar-button-color: #4f4f4f;
+}
+
+body.cc-theme--dark .toolbar-button {
+    --toolbar-button-color: white;
+}
+
+.toolbar-button:hover {
+    background: var(--toolbar-button-hover, rgba(0,0,0,0.08));
+}
+
+body.cc-theme--light .toolbar-button:hover {
+    --toolbar-button-hover: #e6e6e6;
+}
+
+body.cc-theme--dark .toolbar-button:hover {
+    --toolbar-button-hover: #606060;
+}
+
+
+textarea {
+    resize: none !important;
+    /* Hauteur gérée nativement par le moteur (Chromium / WebView2 ≥ 123) : toujours exacte, quels que soient
+       la police, la largeur ou le moment de la mesure. Remplace le calcul JS (scrollHeight), qui se trompait
+       d'une ligne selon le timing. !important pour battre le style="height: …px" posé par le JS. */
+    field-sizing: content !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow-y: hidden;
+}
+
+.highlight-yellow      { background-color: rgba(var(--color-yellow-rgb), 0.5); }
+.highlight-green       { background-color: rgba(var(--color-green-rgb), 0.5); }
+.highlight-blue        { background-color: rgba(var(--color-blue-rgb), 0.5); }
+.highlight-pink        { background-color: rgba(var(--color-pink-rgb), 0.5); }
+.highlight-orange      { background-color: rgba(var(--color-orange-rgb), 0.5); }
+.highlight-purple      { background-color: rgba(var(--color-purple-rgb), 0.5); }
+.highlight-red         { background-color: rgba(var(--color-red-rgb), 0.5); }
+.highlight-brown       { background-color: rgba(var(--color-brown-rgb), 0.5); }
+
+/* SOULIGNEMENT
+   Dessiné avec un fond (background), exactement comme le surlignage : la boîte du mot, de la
+   ponctuation ET de l'espace est remplie de façon continue. text-decoration, lui, est tracé span
+   par span (police / taille / épaisseur recalculées pour chacun) et laissait des trous sur les
+   espaces. Sélecteurs explicites : l'ancien [class*="underline-"] attrapait aussi l'icône de la
+   toolbar (jwi-underline-pencil). */
+.underline-gray, .underline-yellow, .underline-green, .underline-blue, .underline-pink,
+.underline-orange, .underline-purple, .underline-red, .underline-brown {
+    background-image: linear-gradient(var(--ul-color), var(--ul-color));
+    background-repeat: no-repeat;
+    background-size: 100% 0.15em;
+    background-position: 0 calc(100% - 0.04em);
+}
+
+.underline-gray   { --ul-color: rgba(var(--color-gray-rgb), 0.8); }
+.underline-yellow { --ul-color: rgba(var(--color-yellow-rgb), 0.8); }
+.underline-green  { --ul-color: rgba(var(--color-green-rgb), 0.8); }
+.underline-blue   { --ul-color: rgba(var(--color-blue-rgb), 0.8); }
+.underline-pink   { --ul-color: rgba(var(--color-pink-rgb), 0.8); }
+.underline-orange { --ul-color: rgba(var(--color-orange-rgb), 0.8); }
+.underline-purple { --ul-color: rgba(var(--color-purple-rgb), 0.8); }
+.underline-red    { --ul-color: rgba(var(--color-red-rgb), 0.8); }
+.underline-brown  { --ul-color: rgba(var(--color-brown-rgb), 0.8); }
+
+[class*="text-"] {
+    color: color-mix(in srgb, rgba(var(--c), 1) 80%, #555 20%);
+}
+
+.text-gray { --c: var(--color-gray-rgb); }
+.text-yellow { --c: var(--color-yellow-rgb); }
+.text-green { --c: var(--color-green-rgb); }
+.text-blue { --c: var(--color-blue-rgb); }
+.text-pink { --c: var(--color-pink-rgb); }
+.text-orange { --c: var(--color-orange-rgb); }
+.text-purple { --c: var(--color-purple-rgb); }
+.text-red { --c: var(--color-red-rgb); }
+.text-brown { --c: var(--color-brown-rgb); }
+
+.bibleVerseContainer2Columns {
+    margin-left: 0 !important;
+    margin-right: auto !important;
+    display: flex;
+    flex-direction: column;
+    gap: 0px;
+}
+
+.bibleVerseRow {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0px;
+    width: 100%;
+    margin: 0 auto;
+}
+
+.bibleVerseRowLeft  { grid-column: 1; }
+.bibleVerseRowRight { grid-column: 2; }
+.bibleVerseRowFull  { grid-column: 1 / -1; }
+
+.bibleVerseRowLeft, .bibleVerseRowRight {
+    box-sizing: border-box;
+}
+
+.cc-theme--light .note-indicator-gray      { background-color: #bfbfbf; }
+.cc-theme--light .note-indicator-yellow    { background-color: #fff379; }
+.cc-theme--light .note-indicator-green     { background-color: #b7e492; }
+.cc-theme--light .note-indicator-blue      { background-color: #98d8fe; }
+.cc-theme--light .note-indicator-pink      { background-color: #f698bc; }
+.cc-theme--light .note-indicator-orange    { background-color: #feba89; }
+.cc-theme--light .note-indicator-purple    { background-color: #c0a7e1; }
+.cc-theme--light .note-indicator-red       { background-color: #ff9696; }
+.cc-theme--light .note-indicator-brown     { background-color: #c8af91; }
+
+.cc-theme--dark .note-indicator-gray      { background-color: #808080; }
+.cc-theme--dark .note-indicator-yellow    { background-color: #eac600; }
+.cc-theme--dark .note-indicator-green     { background-color: #67a332; }
+.cc-theme--dark .note-indicator-blue      { background-color: #4ba1de; }
+.cc-theme--dark .note-indicator-pink      { background-color: #c64677; }
+.cc-theme--dark .note-indicator-orange    { background-color: #ea6d01; }
+.cc-theme--dark .note-indicator-purple    { background-color: #7a57a7; }
+.cc-theme--dark .note-indicator-red       { background-color: #ff5050; }
+.cc-theme--dark .note-indicator-brown     { background-color: #916432; }
+
+.cc-theme--light .note-gray      { background-color: #f1f1f1; }
+.cc-theme--light .note-yellow    { background-color: #fffce6; }
+.cc-theme--light .note-green     { background-color: #effbe6; }
+.cc-theme--light .note-blue      { background-color: #e6f7ff; }
+.cc-theme--light .note-pink      { background-color: #ffe6f0; }
+.cc-theme--light .note-orange    { background-color: #fff0e6; }
+.cc-theme--light .note-purple    { background-color: #f1eafa; }
+.cc-theme--light .note-red       { background-color: #ffd6d6; }
+.cc-theme--light .note-brown     { background-color: #F2E0CE; }
+
+.cc-theme--dark .note-gray      { background-color: #292929; }
+.cc-theme--dark .note-yellow    { background-color: #49400e; }
+.cc-theme--dark .note-green     { background-color: #233315; }
+.cc-theme--dark .note-blue      { background-color: #203646; }
+.cc-theme--dark .note-pink      { background-color: #401f2c; }
+.cc-theme--dark .note-orange    { background-color: #49290e; }
+.cc-theme--dark .note-purple    { background-color: #2d2438; }
+.cc-theme--dark .note-red       { background-color: #441a1a; }
+.cc-theme--dark .note-brown     { background-color: #382c18; }
+
+/* ==========================================================================
+   LAYOUT DES DIALOGS : équivalent de .layout-reading / .layout-sidebar de
+   JwDocumentStyle.css, mais calé sur la largeur du DIALOG et non de l'écran.
+
+   Classes à mettre sur le <article> d'un dialog (champ className envoyé par Flutter) :
+     dialog-reading                 -> paliers 16 / 32 / 64 / 200px
+     dialog-reading dialog-sidebar  -> paliers 16 / 32 / 64px (comme layout-sidebar)
+
+   On n'utilise volontairement PAS layout-reading / layout-sidebar : JwDocumentStyle.css
+   leur applique des @media basés sur l'écran, qui s'ajouteraient à ceux-ci.
+   Les paliers (520 / 760 / 960px) sont ceux de JwDocumentStyle.css, mesurés sur le
+   conteneur .article-container-wrapper (container-name: jw-dialog).
+   ========================================================================== */
+
+.article-dialog.dialog-reading {
+    --dialog-padding-inline: var(--dialog-layout-pad-s);
+    --layout-padding-inline: var(--dialog-padding-inline); /* lu par certaines règles de JwDocumentStyle.css (ex: .slContentText) */
+    padding-left: var(--dialog-padding-inline);
+    padding-right: var(--dialog-padding-inline);
+}
+
+.article-dialog.dialog-reading .layout-bleed {
+    margin: 0 calc(var(--dialog-padding-inline) * -1) 0;
+}
+
+.article-dialog.dialog-reading .slContentText:not(.alternateVideoLayout) {
+    padding: 0 var(--dialog-padding-inline) 0;
+}
+
+/* Image d'en-tête qui déborde jusqu'aux bords */
+.article-dialog.dialog-reading > div.north_center:first-child:not(.dc-disableHeaderImageBleed),
+.article-dialog.dialog-reading header:first-of-type > div.north_center:first-child:not(.dc-disableHeaderImageBleed) {
+    margin-left: calc(var(--dialog-padding-inline) * -1);
+    margin-right: calc(var(--dialog-padding-inline) * -1);
+    margin-top: 0;
+    margin-bottom: 24px;
+}
+
+.article-dialog.dialog-reading > div.north_center:first-child:not(.dc-disableHeaderImageBleed) figcaption,
+.article-dialog.dialog-reading > div.north_center:first-child:not(.dc-disableHeaderImageBleed) .imgCredit,
+.article-dialog.dialog-reading header:first-of-type > div.north_center:first-child:not(.dc-disableHeaderImageBleed) figcaption,
+.article-dialog.dialog-reading header:first-of-type > div.north_center:first-child:not(.dc-disableHeaderImageBleed) .imgCredit {
+    padding-left: var(--dialog-padding-inline);
+    padding-right: var(--dialog-padding-inline);
+}
+
+/* Extraits de publications : le contenu est enveloppé dans .extract-publication */
+.article-dialog.dialog-reading > .extract-publication > div.north_center:first-child:not(.dc-disableHeaderImageBleed) {
+    margin-left: calc(var(--dialog-padding-inline) * -1);
+    margin-right: calc(var(--dialog-padding-inline) * -1);
+    margin-top: 0;
+    margin-bottom: 24px;
+}
+
+.article-dialog.dialog-reading > .extract-publication > div.north_center:first-child:not(.dc-disableHeaderImageBleed) figcaption,
+.article-dialog.dialog-reading > .extract-publication > div.north_center:first-child:not(.dc-disableHeaderImageBleed) .imgCredit {
+    padding-left: var(--dialog-padding-inline);
+    padding-right: var(--dialog-padding-inline);
+}
+
+/* --- Marges / paddings « jusqu'au bord » : valeur = padding du dialog --- */
+.article-dialog.dialog-reading .dc-bleedToArticleEdge { margin-left: calc(var(--dialog-padding-inline) * -1); margin-right: calc(var(--dialog-padding-inline) * -1); }
+.article-dialog.dialog-reading .dc-bleedToArticleEdge--left { margin-left: calc(var(--dialog-padding-inline) * -1); }
+.article-dialog.dialog-reading .dc-bleedToArticleEdge--right { margin-right: calc(var(--dialog-padding-inline) * -1); }
+.article-dialog.dialog-reading.dir-ltr .dc-bleedToArticleEdge--inlineStart { margin-left: calc(var(--dialog-padding-inline) * -1); }
+.article-dialog.dialog-reading.dir-rtl .dc-bleedToArticleEdge--inlineStart { margin-right: calc(var(--dialog-padding-inline) * -1); }
+.article-dialog.dialog-reading.dir-ltr .dc-bleedToArticleEdge--inlineEnd { margin-right: calc(var(--dialog-padding-inline) * -1); }
+.article-dialog.dialog-reading.dir-rtl .dc-bleedToArticleEdge--inlineEnd { margin-left: calc(var(--dialog-padding-inline) * -1); }
+.article-dialog.dialog-reading .dc-marginToContentEdge { margin-left: var(--dialog-padding-inline); margin-right: var(--dialog-padding-inline); }
+.article-dialog.dialog-reading .dc-marginToContentEdge--left { margin-left: var(--dialog-padding-inline); }
+.article-dialog.dialog-reading .dc-marginToContentEdge--right { margin-right: var(--dialog-padding-inline); }
+.article-dialog.dialog-reading.dir-ltr .dc-marginToContentEdge--inlineStart { margin-left: var(--dialog-padding-inline); }
+.article-dialog.dialog-reading.dir-rtl .dc-marginToContentEdge--inlineStart { margin-right: var(--dialog-padding-inline); }
+.article-dialog.dialog-reading.dir-ltr .dc-marginToContentEdge--inlineEnd { margin-right: var(--dialog-padding-inline); }
+.article-dialog.dialog-reading.dir-rtl .dc-marginToContentEdge--inlineEnd { margin-left: var(--dialog-padding-inline); }
+.article-dialog.dialog-reading .dc-paddingToContentEdge { padding-left: var(--dialog-padding-inline); padding-right: var(--dialog-padding-inline); }
+.article-dialog.dialog-reading .dc-paddingToContentEdge--left { padding-left: var(--dialog-padding-inline); }
+.article-dialog.dialog-reading .dc-paddingToContentEdge--right { padding-right: var(--dialog-padding-inline); }
+.article-dialog.dialog-reading.dir-ltr .dc-paddingToContentEdge--inlineStart { padding-left: var(--dialog-padding-inline); }
+.article-dialog.dialog-reading.dir-rtl .dc-paddingToContentEdge--inlineStart { padding-right: var(--dialog-padding-inline); }
+.article-dialog.dialog-reading.dir-ltr .dc-paddingToContentEdge--inlineEnd { padding-right: var(--dialog-padding-inline); }
+.article-dialog.dialog-reading.dir-rtl .dc-paddingToContentEdge--inlineEnd { padding-left: var(--dialog-padding-inline); }
+
+/* --- Variantes desktopOnly (dialog >= 760px) et mobileOnly (dialog < 760px) --- */
+@container jw-dialog (min-width: 760px) {
+    .article-dialog.dialog-reading .dc-bleedToArticleEdge-desktopOnly { margin-left: calc(var(--dialog-padding-inline) * -1); margin-right: calc(var(--dialog-padding-inline) * -1); }
+    .article-dialog.dialog-reading .dc-bleedToArticleEdge-desktopOnly--left { margin-left: calc(var(--dialog-padding-inline) * -1); }
+    .article-dialog.dialog-reading .dc-bleedToArticleEdge-desktopOnly--right { margin-right: calc(var(--dialog-padding-inline) * -1); }
+    .article-dialog.dialog-reading.dir-ltr .dc-bleedToArticleEdge-desktopOnly--inlineStart { margin-left: calc(var(--dialog-padding-inline) * -1); }
+    .article-dialog.dialog-reading.dir-rtl .dc-bleedToArticleEdge-desktopOnly--inlineStart { margin-right: calc(var(--dialog-padding-inline) * -1); }
+    .article-dialog.dialog-reading.dir-ltr .dc-bleedToArticleEdge-desktopOnly--inlineEnd { margin-right: calc(var(--dialog-padding-inline) * -1); }
+    .article-dialog.dialog-reading.dir-rtl .dc-bleedToArticleEdge-desktopOnly--inlineEnd { margin-left: calc(var(--dialog-padding-inline) * -1); }
+    .article-dialog.dialog-reading .dc-marginToContentEdge-desktopOnly { margin-left: var(--dialog-padding-inline); margin-right: var(--dialog-padding-inline); }
+    .article-dialog.dialog-reading .dc-marginToContentEdge-desktopOnly--left { margin-left: var(--dialog-padding-inline); }
+    .article-dialog.dialog-reading .dc-marginToContentEdge-desktopOnly--right { margin-right: var(--dialog-padding-inline); }
+    .article-dialog.dialog-reading.dir-ltr .dc-marginToContentEdge-desktopOnly--inlineStart { margin-left: var(--dialog-padding-inline); }
+    .article-dialog.dialog-reading.dir-rtl .dc-marginToContentEdge-desktopOnly--inlineStart { margin-right: var(--dialog-padding-inline); }
+    .article-dialog.dialog-reading.dir-ltr .dc-marginToContentEdge-desktopOnly--inlineEnd { margin-right: var(--dialog-padding-inline); }
+    .article-dialog.dialog-reading.dir-rtl .dc-marginToContentEdge-desktopOnly--inlineEnd { margin-left: var(--dialog-padding-inline); }
+    .article-dialog.dialog-reading .dc-paddingToContentEdge-desktopOnly { padding-left: var(--dialog-padding-inline); padding-right: var(--dialog-padding-inline); }
+    .article-dialog.dialog-reading .dc-paddingToContentEdge-desktopOnly--left { padding-left: var(--dialog-padding-inline); }
+    .article-dialog.dialog-reading .dc-paddingToContentEdge-desktopOnly--right { padding-right: var(--dialog-padding-inline); }
+    .article-dialog.dialog-reading.dir-ltr .dc-paddingToContentEdge-desktopOnly--inlineStart { padding-left: var(--dialog-padding-inline); }
+    .article-dialog.dialog-reading.dir-rtl .dc-paddingToContentEdge-desktopOnly--inlineStart { padding-right: var(--dialog-padding-inline); }
+    .article-dialog.dialog-reading.dir-ltr .dc-paddingToContentEdge-desktopOnly--inlineEnd { padding-right: var(--dialog-padding-inline); }
+    .article-dialog.dialog-reading.dir-rtl .dc-paddingToContentEdge-desktopOnly--inlineEnd { padding-left: var(--dialog-padding-inline); }
+}
+@container jw-dialog (max-width: 759px) {
+    .article-dialog.dialog-reading .dc-bleedToArticleEdge-mobileOnly { margin-left: calc(var(--dialog-padding-inline) * -1); margin-right: calc(var(--dialog-padding-inline) * -1); }
+    .article-dialog.dialog-reading .dc-bleedToArticleEdge-mobileOnly--left { margin-left: calc(var(--dialog-padding-inline) * -1); }
+    .article-dialog.dialog-reading .dc-bleedToArticleEdge-mobileOnly--right { margin-right: calc(var(--dialog-padding-inline) * -1); }
+    .article-dialog.dialog-reading.dir-ltr .dc-bleedToArticleEdge-mobileOnly--inlineStart { margin-left: calc(var(--dialog-padding-inline) * -1); }
+    .article-dialog.dialog-reading.dir-rtl .dc-bleedToArticleEdge-mobileOnly--inlineStart { margin-right: calc(var(--dialog-padding-inline) * -1); }
+    .article-dialog.dialog-reading.dir-ltr .dc-bleedToArticleEdge-mobileOnly--inlineEnd { margin-right: calc(var(--dialog-padding-inline) * -1); }
+    .article-dialog.dialog-reading.dir-rtl .dc-bleedToArticleEdge-mobileOnly--inlineEnd { margin-left: calc(var(--dialog-padding-inline) * -1); }
+    .article-dialog.dialog-reading .dc-marginToContentEdge-mobileOnly { margin-left: var(--dialog-padding-inline); margin-right: var(--dialog-padding-inline); }
+    .article-dialog.dialog-reading .dc-marginToContentEdge-mobileOnly--left { margin-left: var(--dialog-padding-inline); }
+    .article-dialog.dialog-reading .dc-marginToContentEdge-mobileOnly--right { margin-right: var(--dialog-padding-inline); }
+    .article-dialog.dialog-reading.dir-ltr .dc-marginToContentEdge-mobileOnly--inlineStart { margin-left: var(--dialog-padding-inline); }
+    .article-dialog.dialog-reading.dir-rtl .dc-marginToContentEdge-mobileOnly--inlineStart { margin-right: var(--dialog-padding-inline); }
+    .article-dialog.dialog-reading.dir-ltr .dc-marginToContentEdge-mobileOnly--inlineEnd { margin-right: var(--dialog-padding-inline); }
+    .article-dialog.dialog-reading.dir-rtl .dc-marginToContentEdge-mobileOnly--inlineEnd { margin-left: var(--dialog-padding-inline); }
+    .article-dialog.dialog-reading .dc-paddingToContentEdge-mobileOnly { padding-left: var(--dialog-padding-inline); padding-right: var(--dialog-padding-inline); }
+    .article-dialog.dialog-reading .dc-paddingToContentEdge-mobileOnly--left { padding-left: var(--dialog-padding-inline); }
+    .article-dialog.dialog-reading .dc-paddingToContentEdge-mobileOnly--right { padding-right: var(--dialog-padding-inline); }
+    .article-dialog.dialog-reading.dir-ltr .dc-paddingToContentEdge-mobileOnly--inlineStart { padding-left: var(--dialog-padding-inline); }
+    .article-dialog.dialog-reading.dir-rtl .dc-paddingToContentEdge-mobileOnly--inlineStart { padding-right: var(--dialog-padding-inline); }
+    .article-dialog.dialog-reading.dir-ltr .dc-paddingToContentEdge-mobileOnly--inlineEnd { padding-right: var(--dialog-padding-inline); }
+    .article-dialog.dialog-reading.dir-rtl .dc-paddingToContentEdge-mobileOnly--inlineEnd { padding-left: var(--dialog-padding-inline); }
+}
+
+/* ==========================================================================
+   DIALOGS : rond de chargement (ouverture immédiate) + bouton « Traduire »
+   ========================================================================== */
+
+.dialog-loader {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 140px;
+    padding: 32px 0;
+    box-sizing: border-box;
+}
+
+.dialog-loader.is-compact {
+    min-height: 0;
+    padding: 20px 0;
+}
+
+.dialog-loader-spinner {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: 4px solid rgba(128, 128, 128, 0.25);
+    border-top-color: var(--primary-color);
+    animation: dialogLoaderSpin 0.8s linear infinite;
+}
+
+@keyframes dialogLoaderSpin {
+    to { transform: rotate(360deg); }
+}
+
+.dialog-translate-section {
+    padding: 4px var(--dialog-pad-x) var(--dialog-pad-y);
+    text-align: center;
+    box-sizing: border-box;
+}
+
+.dialog-translate-btn {
+    border: none;
+    border-radius: 20px;
+    padding: 8px 28px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    background-color: var(--primary-color);
+    color: #ffffff;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+body.cc-theme--dark .dialog-translate-btn {
+    color: #333333;
+}
+
+.dialog-translate-error {
+    margin: 0 0 10px;
+    font-size: 0.85em;
+    opacity: 0.7;
+}
+
+.dialog-translate-label {
+    font-size: 0.95em;
+    font-weight: bold;
+    color: var(--title-color);
+    margin-top: 28px;
+    padding: 0 var(--dialog-pad-x);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Dialog de base : aperçu du chapitre, infos des versets, notes de bas de page
+   et infos d'un paragraphe d'article
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.base-section-title {
+    padding: 22px var(--dialog-pad-x) 8px;
+    color: var(--title-color);
+    font-size: 1.35em;
+    font-weight: 700;
+    line-height: 1.25;
+}
+
+.base-verse-heading {
+    padding-top: 26px;
+}
+
+.base-link, .tag-name {
+    color: #2f5fa5;
+}
+
+body.cc-theme--dark .base-link, body.cc-theme--dark .tag-name {
+    color: #8da9d9;
+}
+
+.base-link,
+.base-guide-row,
+.dialog-info-row {
+    cursor: pointer;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+/* Aperçu du chapitre : lien en gras, retrait sur les lignes suivantes (comme sur la capture) */
+.base-outline {
+    padding: 0px 0px 6px;
+}
+
+.base-outline .itemLabel {
+    display: none;
+}
+
+.base-outline-link {
+    margin-bottom: 12px;
+    /* Même retrait que le reste du dialog ; les lignes suivantes gardent leur retrait de 1.5em */
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-inline-end: var(--dialog-pad-x);
+    padding-inline-start: calc(var(--dialog-pad-x) + 1.5em);
+    text-indent: -1.5em;
+    font-weight: 700;
+    font-size: 1em;
+    line-height: 1.4;
+}
+
+.base-outline-link p {
+    display: inline;
+    margin: 0;
+}
+
+/* Lien « Guide de recherche » */
+.base-guide-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px var(--dialog-pad-x);
+}
+
+.base-guide-icon {
+    flex-shrink: 0;
+    font-size: 26px;
+    color: var(--title-color);
+}
+
+.base-guide-row .base-link {
+    font-size: 1.1em;
+}
+
+/* Notes de bas de page / renvois : léger espacement entre deux notes consécutives */
+.base-footnote,
+.base-marginal {
+    padding-top: 6px !important;
+    padding-bottom: 6px !important;
+}
+
+.base-footnote,
+.base-marginal {
+    /* Marge (et non padding) : l'écart reste visible même quand une note est surlignée en gris.
+       Appliquée sur chaque note, sans dépendre de ce qui la précède dans le DOM. */
+    margin-top: 0 !important;
+    margin-bottom: 16px !important;
+}
+
+/* Dialogue de note de bas de page : padding en haut du contenu
+   pour ne pas être collé au bandeau du titre.
+   Couvre : dialogue de base (premier .base-verse-block), dialogues de footnote (.article-dialog) */
+.dialog-dynamic-content-container .base-verse-block:first-of-type,
+.dialog-dynamic-content-container > .base-footnote:first-child {
+    margin-top: 8px !important;
+}
+
+/* Dialogues de footnote (hors dialogue de base) : padding interne de l'article */
+#footnote-dialog .article-dialog,
+.dialog-dynamic-content-container > .article-container-wrapper:first-child .article-dialog {
+    padding-top: 8px !important;
+}
+
+.base-note-line {
+    margin: 0;
+}
+
+.base-marginal-symbol {
+    font-style: italic;
+}
+
+/* Fenêtre « Renvois » du chapitre */
+.base-marginal-heading {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.base-marginal-heading-icon {
+    flex-shrink: 0;
+    font-size: 0.9em;
+}
+
+.base-marginal-item {
+    padding-top: 6px;
+    padding-bottom: 6px;
+}
+
+.base-marginal-dialog {
+    padding-bottom: 24px;
+}
+
+/* Lignes d'infos d'un paragraphe (vidéos, autres liens) */
+.dialog-info-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px var(--dialog-pad-x);
+}
+
+.dialog-info-row-icon {
+    flex-shrink: 0;
+    font-size: 20px;
+    opacity: 0.75;
+}
+
+.dialog-info-row-label {
+    flex: 1;
+    min-width: 0;
+    color: var(--title-color);
+    font-size: 14px;
+    font-weight: 700;
+}
+
+
+.base-outline-html .itemLabel {
+    display: none;
+}
+
+.base-outline-html {
+    padding: 12px var(--dialog-pad-x) 12px;
+}
+
+/* Mes notes personnelles dans le dialog de base : aucun retrait ajouté par le dialog (pleine largeur) */
+.bv-mynotes,
+.base-notes-zone {
+    padding: 0;
+    margin: 0;
+}
+
+/* Fond gris d'un lien touché (le même que a:hover / a:active) : conservé tant que la fenêtre du lien est ouverte,
+   et pour la note de bas de page choisie (dans le dialog de base et dans l'article du centre) */
+.link-open:not([class*="dc-button"]):not(.note-indicator),
+.fn-highlight {
+    background: var(--footnote-bg) !important;
+    outline: none !important;
+}
+
+/* Notes personnelles (icônes de note) : jamais de fond gris ni de mise en évidence */
+.note-indicator:active, .note-indicator:hover, .note-indicator:focus {
+    -webkit-tap-highlight-color: transparent;
+    outline: none !important;
+}
+
+/* Flash de mise en évidence quand on clique sur une note dans le dashboard */
+@keyframes noteIndicatorFlash {
+    0%, 100% { transform: translateX(-50%) scale(1); box-shadow: none; }
+    25%, 75% { transform: translateX(-50%) scale(1.2); box-shadow: 0 0 6px 2px var(--primary-color); }
+    50% { transform: translateX(-50%) scale(1.3); box-shadow: 0 0 8px 3px var(--primary-color); }
+}
+@keyframes noteIndicatorFlashRight {
+    0%, 100% { transform: translateX(50%) scale(1); box-shadow: none; }
+    25%, 75% { transform: translateX(50%) scale(1.2); box-shadow: 0 0 6px 2px var(--primary-color); }
+    50% { transform: translateX(50%) scale(1.3); box-shadow: 0 0 8px 3px var(--primary-color); }
+}
+.note-indicator.note-highlight-flash {
+    animation: noteIndicatorFlash 0.6s ease-in-out 2;
+    z-index: 100;
+}
+.note-indicator.at-right.note-highlight-flash {
+    animation: noteIndicatorFlashRight 0.6s ease-in-out 2;
+}
+
+/* Notes empilées : indicateurs secondaires cachés, le principal affiche le dégradé multi-couleurs */
+.note-indicator.note-stacked-secondary {
+    display: none !important;
+}
+.note-indicator.note-stacked {
+    /* Forcer le background à utiliser le gradient inline (pas la couleur CSS) */
+    background-color: transparent !important;
+    -webkit-background-clip: text !important;
+    background-clip: text !important;
+}
+
+/* Dans la page : un appel de note ou un renvoi grisé est en rond (les versets et extraits restent rectangulaires) */
+#page-center a.fn.link-open,
+#page-center a.fn.fn-highlight,
+#page-center a.m.link-open,
+#page-center a.m.fn-highlight {
+    border-radius: 50%;
+    padding: 0.1em 0.4em;
+    margin: 0 -0.1em;
+}
+
+.base-highlight {
+    background: var(--footnote-bg);
+}
+
+/* Texte HTML d'une note de bas de page (Bible) : reste sur la ligne du symbole */
+.base-note-html p {
+    display: inline;
+    margin: 0;
+}
+
+/* .article-dialog impose un fond opaque : sans ceci le gris n'apparaîtrait qu'en haut et en bas de la note */
+.base-highlight .article-dialog,
+.base-highlight p {
+    background-color: transparent !important;
+}
+
+/* Verset / extrait cité dans les infos d'un paragraphe : son en-tête dit ce que c'est */
+.base-preview {
+    margin-bottom: 10px;
+}
+
+/* ==========================================================================
+   RTL
+   - Tout ce qui touche à la GESTION de l'article (dialogs, en-têtes, boutons, notes, scrollbar...) : body.rtl
+   - Tout ce qui est DANS un article : .article-dialog.dir-ltr / .article-dialog.dir-rtl (classes de l'article)
+   ========================================================================== */
+
+/* Fenêtres de dialog : le sens de lecture (flex, texte, marges logiques) suit la langue du document */
+body.rtl .universal-dialog-window {
+    direction: rtl;
+}
+
+body.ltr .universal-dialog-window {
+    direction: ltr;
+}
+
+/* Le contenu d'un article, lui, garde le sens de SA langue (une publication LTR ouverte dans un document RTL, etc.) */
+.article-dialog.dir-ltr,
+.article-dialog.dir-ltr * {
+    direction: ltr;
+}
+
+.article-dialog.dir-rtl,
+.article-dialog.dir-rtl * {
+    direction: rtl;
+}
+
+/* Les icônes (images/emoji) et les flèches du dialog restent des éléments de gestion : on réaffirme body.rtl */
+body.rtl .article-header-bar,
+body.rtl .dialog-header-zone,
+body.rtl .dialog-info-row,
+body.rtl .base-guide-row {
+    direction: rtl;
+}
+
+/* Chevrons : retournés en RTL (précédent / suivant, flèche des en-têtes, ligne repliée) */
+body.rtl .universal-dialog-window .jwi-chevron-left,
+body.rtl .universal-dialog-window .jwi-chevron-right,
+body.rtl .toolbar .jwi-chevron-left,
+body.rtl .toolbar .jwi-chevron-right {
+    display: inline-block;
+    transform: scaleX(-1);
+}
+
+/* Poignée de redimensionnement : coin bas-gauche en RTL */
+body.rtl .dialog-resize-handle {
+    right: auto;
+    left: 0;
+    cursor: sw-resize;
+    background: linear-gradient(225deg, transparent 70%, rgba(0, 0, 0, 0.3) 70%);
+}
+
+body.rtl.cc-theme--dark .dialog-resize-handle,
+body.cc-theme--dark.rtl .dialog-resize-handle {
+    background: linear-gradient(225deg, transparent 70%, rgba(255, 255, 255, 0.4) 70%);
+}
+
+/* Sidebar : la séparation est du côté de la page */
+body.rtl .universal-dialog-window.is-sidebar {
+    border-left: none !important;
+    border-right: 1px solid rgba(0, 0, 0, 0.15) !important;
+}
+
+/* Barre des fenêtres réduites : coin bas-droit en RTL */
+body.rtl #dialog-taskbar-container {
+    left: auto;
+    right: 10px;
+}
+
+/* Flèches de navigation (desktop) : collées à leur bord de l'écran */
+body.rtl #arrow-left {
+    left: 0;
+}
+
+body.rtl #arrow-right {
+    right: 0;
+}
+
+/* Scrollbar : à gauche, image retournée (le transform JS conserve le retournement : voir processScroll) */
+body.rtl .scroll-bar {
+    right: auto;
+    left: 0px;
+    transform: scaleX(-1);
+}
+
+/* ==========================================================================
+   Notes de bas de page : symbole + texte sur UNE seule ligne
+   ========================================================================== */
+
+.base-footnote .fn-symbol,
+.base-footnote .base-marginal-symbol {
+    display: inline !important;
+    float: none !important;
+    position: static !important;
+    width: auto !important;
+    vertical-align: baseline;
+    white-space: nowrap;
+}
+
+/* Le texte de la note suit le symbole sur la même ligne, y compris si la note contient des <p> */
+.base-footnote .base-note-line,
+.base-footnote .base-note-line > *,
+.base-footnote .base-note-html,
+.base-footnote .base-note-html > * {
+    display: inline;
+}
+
+.base-footnote .base-note-first {
+    display: block;
+    margin: 0;
+}
+
+.base-footnote .base-note-first > .fn-symbol + * {
+    display: inline;
+}
+/* ==========================================================================
+   ContentView (aperçu / profil d'un livre de la Bible)
+   Le scroll est porté par #content-container (et non par la page entière) :
+   un conteneur en direction RTL place sa scrollbar à GAUCHE de façon fiable.
+   html et body restent en overflow: hidden (règle plus haut).
+   ========================================================================== */
+#content-container {
+    height: 100vh;
+    overflow-x: hidden;
+    overflow-y: auto;
+    box-sizing: border-box;
+}
+
+body.dir-ltr #content-container {
+    direction: ltr;
+}
+
+body.dir-rtl #content-container {
+    direction: rtl;
+}
+
+/* ==========================================================================
+   Verset principal / versets voisins d'un dialog de versets
+   (HTML construit dans DocumentView.js : buildVerseContentHtml)
+   ========================================================================== */
+.neighbor-verse { opacity: 0.9; }
+
+.neighbor-verse-title {
+    font-size: 0.95em;
+    font-weight: bold;
+    margin-top: 15px;
+    color: #000000;
+}
+body.cc-theme--dark .neighbor-verse-title { color: #ffffff; }
+
+/* Plusieurs versets : fond bleu du verset principal, qui déborde du padding du dialog
+   (pleine largeur) et couvre toute la hauteur du verset */
+.article-dialog .main-verse-focus.has-focus-bg {
+    --verse-bleed: var(--dialog-padding-inline, var(--dialog-pad-x));
+    background: rgba(74, 109, 167, 0.08);
+    margin-left: calc(var(--verse-bleed) * -1);
+    margin-right: calc(var(--verse-bleed) * -1);
+    padding: 8px var(--verse-bleed);
+    box-sizing: border-box;
+}
+
+/* Pas de marges internes qui sortiraient du fond (bandes vides en haut / en bas) */
+.article-dialog .main-verse-focus.has-focus-bg > :first-child { margin-top: 0 !important; }
+.article-dialog .main-verse-focus.has-focus-bg > :last-child  { margin-bottom: 0 !important; }
+/* ==========================================================================
+   Notes de bas de page du dialog de base : sélection native (appui long + poignées) pour copier le texte
+   ========================================================================== */
+body:not(.selectable) .base-footnote,
+body:not(.selectable) .base-footnote .article-dialog,
+body:not(.selectable) .base-footnote .article-dialog .word,
+body:not(.selectable) .base-footnote .article-dialog .punctuation,
+body:not(.selectable) .base-footnote .article-dialog .escape,
+body:not(.selectable) .base-footnote .base-note-line,
+body:not(.selectable) .base-footnote .base-note-html,
+body:not(.selectable) .base-footnote .fn-symbol {
+    -webkit-user-select: text !important;
+    user-select: text !important;
+    -webkit-touch-callout: default;
+}
+
+/* Scroll indépendant : sidebar / dialogs / page ne se transmettent pas leur défilement */
+.dialog-dynamic-content-container,
+#page-center {
+    overscroll-behavior: contain;
+}
+
+/* ==========================================================================
+   NOUVEAU DESIGN (option Paramètres > Affichage) : classe .jw-new-design sur <body>.
+   Barre latérale / dialogues : en-tête blanc (ou #121212), titre centré, croix à droite,
+   fine séparation grise. Sans la classe, rien ne change.
+   ========================================================================== */
+body.jw-new-design {
+    --dialog-header-bg: #ffffff;
+    --dialog-header-bg-active: #f3f3f3; /* fenêtre active : en-tête très légèrement teinté */
+    --dialog-bg: #ffffff;
+    --title-color: #121212;
+}
+
+/* Thème sombre : fenêtres, barre latérale et bottom sheet partagent le même gris (#1E1E1E),
+   un cran plus clair que la page (#121212) pour bien se distinguer d'elle. */
+body.jw-new-design.cc-theme--dark {
+    --dialog-header-bg: #1e1e1e;
+    --dialog-header-bg-active: #2a2a2a; /* fenêtre active : en-tête légèrement plus clair */
+    --dialog-bg: #1e1e1e;
+    --title-color: #ffffff;
+}
+
+body.jw-new-design.cc-theme--dark .universal-dialog-window.is-sidebar {
+    background: #1e1e1e;
+}
+
+/* Cadre : trait gris à gauche de la barre latérale */
+body.jw-new-design .universal-dialog-window.is-sidebar {
+    border-left: 1px solid #d8d8d8;
+    background: var(--dialog-bg);
+}
+body.jw-new-design.cc-theme--dark .universal-dialog-window.is-sidebar {
+    border-left-color: #3c3c3c;
+}
+
+/* En-tête : fond de page, trait fin dessous, titre centré, croix à droite */
+body.jw-new-design .dialog-header-zone {
+    height: 56px;
+    min-height: 56px;
+    padding: 0 8px;
+    background-color: var(--dialog-header-bg);
+    border-bottom: 1px solid #d8d8d8;
+}
+body.jw-new-design.cc-theme--dark .dialog-header-zone {
+    border-bottom-color: #3c3c3c;
+}
+
+/* Contrepoids à gauche (largeur de la croix) pour que le titre soit vraiment centré */
+body.jw-new-design .dialog-header-zone::before {
+    content: none;
+}
+/* Vide de 40px à gauche : si le diamant est affiché, ou (barre latérale / bottom sheet) pour centrer
+   le titre face à la croix. Une fenêtre flottante sans diamant garde toute la largeur pour le titre. */
+body.jw-new-design .dialog-header-zone.has-home::before,
+body.jw-new-design .universal-dialog-window.is-sidebar .dialog-header-zone::before,
+body.jw-new-design .universal-dialog-window.is-docked .dialog-header-zone::before {
+    content: '';
+    width: 40px;
+    flex: 0 0 40px;
+}
+
+body.jw-new-design .dialog-title-nav-wrapper {
+    justify-content: center;
+    margin-inline-end: 0;
+}
+
+body.jw-new-design .dialog-title-text {
+    font-weight: 400;
+    font-size: 16px;
+    color: var(--title-color);
+}
+
+/* La croix reste visible dans la barre latérale ; le plein écran est masqué */
+body.jw-new-design .universal-dialog-window.is-sidebar .dialog-controls {
+    display: flex !important;
+}
+body.jw-new-design .universal-dialog-window.is-sidebar .dialog-btn-fullscreen {
+    display: none !important;
+}
+body.jw-new-design .dialog-btn-close {
+    width: 40px;
+    height: 40px;
+    border-radius: 4px;
+    color: var(--title-color) !important;
+}
+body.jw-new-design .dialog-btn-close:hover {
+    background: rgba(18, 18, 18, 0.1);
+}
+body.jw-new-design.cc-theme--dark .dialog-btn-close:hover {
+    background: rgba(255, 255, 255, 0.1);
+}
+
+/* Dialogue flottant : coins 16 px comme les dialogues de l'app */
+body.jw-new-design .universal-dialog-window:not(.is-sidebar) {
+    border-radius: 16px;
+}
+
+/* --- Nouveau design : barre d'en-tête de l'article (ex. « Hébreux 13:16 / Français · Bible d'étude ») ---
+   Fond de page, titre en couleur lien, sous-titre gris, fine séparation dessous. */
+body.jw-new-design .article-header-bar {
+    background-color: transparent;
+    padding: 12px 16px;
+    gap: 12px;
+    border-bottom: 1px solid #d8d8d8;
+}
+body.jw-new-design.cc-theme--dark .article-header-bar {
+    border-bottom-color: #3c3c3c;
+}
+body.jw-new-design .article-header-bar-title {
+    color: #4a6da7;
+    font-size: 15px;
+    font-weight: 400;
+    line-height: 1.3;
+}
+body.jw-new-design.cc-theme--dark .article-header-bar-title {
+    color: #9fb9e3;
+}
+body.jw-new-design .article-header-bar-subtitle {
+    color: #626262;
+    font-size: 12px;
+    opacity: 1;
+}
+body.jw-new-design.cc-theme--dark .article-header-bar-subtitle {
+    color: #c0c0c0;
+}
+/* La flèche décorative des en-têtes est masquée, mais PAS le chevron qui déplie (guide de recherche, notes de bas de page...) :
+   sinon rien n'indique qu'on peut dérouler le texte en dessous. */
+body.jw-new-design .article-header-bar-arrow:not([data-expansion-button]) {
+    display: none;
+}
+body.jw-new-design .article-header-bar-arrow[data-expansion-button] {
+    display: inline-block;
+    padding: 10px 6px;
+    margin-inline-start: auto;
+    margin-inline-end: 0;
+    color: var(--title-color);
+    cursor: pointer;
+}
+
+/* --- Nouveau design : en-tête d'article, vignette arrondie et texte collé à l'image --- */
+body.jw-new-design .article-header-bar {
+    padding: 7px 14px;
+    gap: 0;
+    justify-content: flex-start;
+}
+body.jw-new-design .article-header-bar > .publication-extract-cover {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
+    margin-inline-end: 10px;
+    border-radius: 4px;
+    object-fit: cover;
+    font-size: 20px;
+}
+body.jw-new-design .article-header-bar > div:not(.publication-extract-cover) {
+    flex-grow: 0 !important;
+    justify-content: flex-start !important;
+    min-width: 0;
+}
+body.jw-new-design .article-header-bar-title {
+    margin: 0 0 2px 0;
+}
+
+
+/* ==========================================================================
+   PREMIÈRE FENÊTRE BLOQUÉE (option) : bottom sheet ancré en bas, en portrait.
+   La poignée (et l'en-tête) se glisse vers le haut pour agrandir la fenêtre.
+   ========================================================================== */
+.dialog-dock-handle {
+    display: none;
+}
+
+.universal-dialog-window.is-docked {
+    border-radius: 16px 16px 0 0 !important;
+    border-bottom: none;
+    max-width: 100vw !important;
+}
+
+.universal-dialog-window.is-docked .dialog-dock-handle {
+    /* Zone de prise pleine largeur, au fond OPAQUE (avant : transparente, la page se voyait au travers) ;
+       le trait gris est dessiné par ::after. */
+    display: block;
+    position: relative;
+    flex: 0 0 auto;
+    width: 100%;
+    height: 22px;
+    background: var(--dialog-bg);
+    touch-action: none;
+    cursor: ns-resize;
+}
+.universal-dialog-window.is-docked .dialog-dock-handle::after {
+    content: '';
+    position: absolute;
+    top: 9px;
+    left: 50%;
+    width: 40px;
+    height: 4px;
+    margin-left: -20px;
+    border-radius: 2px;
+    background: #a7a7a7;
+}
+
+.universal-dialog-window.is-docked .dialog-header-zone {
+    touch-action: none;
+    cursor: ns-resize;
+}
+
+.universal-dialog-window.is-docked .dialog-resize-handle,
+.universal-dialog-window.is-docked .dialog-btn-fullscreen {
+    display: none !important;
+}
+
+/* Le titre n'est plus « déplaçable » : curseur normal */
+.universal-dialog-window.is-docked .dialog-title-text {
+    cursor: inherit;
+}
+
+body.cc-theme--dark .universal-dialog-window.is-docked .dialog-dock-handle::after {
+    background: #6a6a6a;
+}
+
+/* --- Bottom sheet (première fenêtre bloquée) : fond plein + délimitation nette avec la page ---
+   Avant : le fond de la fenêtre n'était pas peint (la page se voyait entre l'en-tête et le contenu)
+   et le fond était le même que celui de la page. */
+.universal-dialog-window.is-docked {
+    background-color: var(--dialog-bg) !important;
+    border-top: 1px solid rgba(0, 0, 0, 0.2);
+    box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.28) !important;
+}
+
+body.cc-theme--dark .universal-dialog-window.is-docked {
+    border-top-color: #4a4a4a;
+    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.7) !important;
+}
+
+/* Nouveau design, thème sombre : la feuille est un cran plus claire que la page (#121212) */
+body.jw-new-design.cc-theme--dark .universal-dialog-window.is-docked {
+    --dialog-header-bg: #1e1e1e;
+    --dialog-header-bg-active: #2a2a2a;
+    --dialog-bg: #1e1e1e;
+}
+
+/* L'en-tête de l'article reprend le fond de la feuille (plus de zone transparente) */
+.universal-dialog-window.is-docked .article-header-bar {
+    background-color: var(--dialog-bg);
+}
+.universal-dialog-window.is-docked .dialog-dynamic-content-container {
+    background: var(--dialog-bg) !important;
+}
+
+
+/* Fenêtre bloquée : bords exacts de l'écran (la bordure de 1px ne doit pas décaler la largeur) */
+.universal-dialog-window.is-docked {
+    box-sizing: border-box !important;
+    border-left: none !important;
+    border-right: none !important;
+}
+
+/* --- Nouveau design : fenêtre active = en-tête légèrement plus clair (sidebar comprise).
+   Sans cette règle, `body.jw-new-design .dialog-header-zone` (plus spécifique que `.dialog-header-zone.active`)
+   imposait toujours le fond inactif. --- */
+body.jw-new-design:not(.jw-single-dialog) .dialog-header-zone.active {
+    /* Teinte bleutée du verset mis en évidence : bleu lien du site translucide,
+       posé par-dessus le fond normal de l'en-tête pour rester opaque. */
+    background-color: var(--dialog-header-bg);
+    background-image: linear-gradient(rgba(74, 109, 167, 0.12), rgba(74, 109, 167, 0.12));
+}
+body.jw-new-design.cc-theme--dark:not(.jw-single-dialog) .dialog-header-zone.active {
+    background-image: linear-gradient(rgba(74, 109, 167, 0.18), rgba(74, 109, 167, 0.18));
+}
+
+/* --- Nouveau design : le diamant est collé tout à gauche de l'en-tête, en permanence --- */
+body.jw-new-design .dialog-header-zone {
+    position: relative;
+}
+body.jw-new-design .dialog-header-zone .dialog-btn-home {
+    position: absolute;
+    inset-inline-start: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 1;
+}
+
+/* Fenêtre flottante : un peu d'air à gauche du titre (avant, il touchait presque le bord) */
+body.jw-new-design .universal-dialog-window:not(.is-sidebar):not(.is-docked) .dialog-header-zone {
+    padding-inline-start: 18px;
+    padding-inline-end: 10px;
+}
+
+/* Barres de défilement natives (desktop / WebView2) : suivent le thème de l'app.
+   Sans `color-scheme`, le navigateur les dessine toujours en clair, même en thème sombre. */
+html:has(body.cc-theme--dark),
+body.cc-theme--dark,
+body.cc-theme--dark * {
+    color-scheme: dark;
+}
+html:has(body:not(.cc-theme--dark)),
+body:not(.cc-theme--dark) {
+    color-scheme: light;
+}
+
+/* Chevrons toujours collés au bord droit (gauche en RTL) de la ligne, tous alignés verticalement : jamais collés au texte. */
+.article-header-bar > .article-header-bar-arrow,
+.article-header-bar > div > .article-header-bar-arrow {
+    margin-inline-start: auto !important;
+    margin-inline-end: 0 !important;
+    flex-shrink: 0;
+}
+.article-header-bar > div:has(> .article-header-bar-arrow) {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+/* Guide de recherche (et toute ligne d'extrait avec chevron de dépliage) : le conteneur « texte + chevron » doit
+   occuper TOUTE la largeur restante, sinon le chevron se colle au texte quand celui-ci est court (titre qui tient
+   sans « … ») au lieu de rester au bord droit, comme sur les lignes des notes de bas de page.
+   Nécessaire car la règle `body.jw-new-design .article-header-bar > div:not(.publication-extract-cover)`
+   (flex-grow: 0 !important) l'emportait sur le `flex-grow: 1` posé en style en ligne. Plus spécifique : elle gagne. */
+body.jw-new-design .article-header-bar > div:has(> .article-header-bar-arrow[data-expansion-button]) {
+    flex-grow: 1 !important;
+    justify-content: space-between !important;
+    min-width: 0;
+}
+
+/* Même marge droite que les lignes des notes de bas de page (10px de bord + 6px de zone de toucher du chevron) :
+   les chevrons du guide tombent à la même distance du bord, ligne après ligne. */
+body.jw-new-design .article-header-bar:has(> div > .article-header-bar-arrow[data-expansion-button]) {
+    padding-inline-end: 10px;
+}
+
+/* MODE « MASQUER LES SURLIGNAGES » : tout ce qui est un bloc range (surlignage, soulignement, texte en couleur)
+   disparaît à l'affichage. Les données restent intactes : désactiver le mode les remet. */
+body.no-highlights .highlight-gray, body.no-highlights .highlight-yellow, body.no-highlights .highlight-green, body.no-highlights .highlight-blue, body.no-highlights .highlight-pink, body.no-highlights .highlight-orange, body.no-highlights .highlight-purple, body.no-highlights .highlight-red, body.no-highlights .highlight-brown { background: none !important; background-color: transparent !important; }
+body.no-highlights .underline-gray, body.no-highlights .underline-yellow, body.no-highlights .underline-green, body.no-highlights .underline-blue, body.no-highlights .underline-pink, body.no-highlights .underline-orange, body.no-highlights .underline-purple, body.no-highlights .underline-red, body.no-highlights .underline-brown { background-image: none !important; text-decoration: none !important; }
+body.no-highlights .text-gray, body.no-highlights .text-yellow, body.no-highlights .text-green, body.no-highlights .text-blue, body.no-highlights .text-pink, body.no-highlights .text-orange, body.no-highlights .text-purple, body.no-highlights .text-red, body.no-highlights .text-brown { color: inherit !important; }
+body.no-highlights [block-range-id] {
+    background: none !important;
+    background-color: transparent !important;
+    background-image: none !important;
+    color: inherit !important;
+    text-decoration: none !important;
+    box-shadow: none !important;
+    outline: none !important;
+}
+
+/* PERFORMANCE DU DÉFILEMENT DANS LES FENÊTRES : beaucoup de texte / d'éléments ramaient. Le moteur ne met en page et
+   ne peint plus que ce qui est proche de l'écran (content-visibility), et le défilement passe par le compositeur. */
+.dialog-dynamic-content-container {
+    -webkit-overflow-scrolling: touch;
+    will-change: scroll-position;
+}
+.dialog-dynamic-content-container .base-verse-block,
+.dialog-dynamic-content-container .base-footnote {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 140px;
+}
