@@ -4,6 +4,7 @@ import { derivePubKey, encryptContent, digestHex } from './crypto.js';
 import { processDocument } from './processor.js';
 import { buildSearchIndex, writeSearchIndex } from './indexer.js';
 import { categoryFor } from './catalog.js';
+import { syncTitles } from './project.js';
 
 const utf8 = new TextEncoder();
 const slug = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
@@ -46,6 +47,7 @@ function mepsBase(meta) {
 
 const e = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const nz = (v) => (v === '' || v === undefined ? null : v);
+const rich = (v) => (v === '' || v == null ? null : `<strong>${String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;')}</strong>`); // forme « riche » comme les publications officielles
 
 /** Lien interne d'un extrait : pub -> p/F:docId/  |  bible -> c/F:docIdLivre/chapitre:verset */
 export function extractLink(x, langSymbol) {
@@ -123,10 +125,10 @@ export async function buildJwpub(project, media, opts) {
   const PUB_COLS = 'VersionNumber, Type, Title, TitleRich, RootSymbol, RootYear, RootMepsLanguageIndex, ShortTitle, ShortTitleRich, DisplayTitle, DisplayTitleRich, ReferenceTitle, ReferenceTitleRich, UndatedReferenceTitle, UndatedReferenceTitleRich, Symbol, UndatedSymbol, UniqueSymbol, EnglishSymbol, UniqueEnglishSymbol, IssueTagNumber, IssueNumber, Variation, Year, VolumeNumber, MepsLanguageIndex, PublicationType, PublicationCategorySymbol, BibleVersionForCitations, HasPublicationChapterNumbers, HasPublicationSectionNumbers, FirstDatedTextDateOffset, LastDatedTextDateOffset, MepsBuildNumber';
 
   run('INSERT INTO android_metadata (locale) VALUES (?)', ['en_US']);
-  run(`INSERT INTO Publication (PublicationId, ${PUB_COLS}) VALUES (1, 9, ?, ?, NULL, ?, ?, 0, ?, NULL, ?, NULL, ?, NULL, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?)`,
+  run(`INSERT INTO Publication (PublicationId, ${PUB_COLS}) VALUES (1, 9, ?, ?, NULL, ?, ?, 0, ?, NULL, ?, NULL, ?, NULL, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   [pubType, meta.title, meta.symbol, meta.year, meta.shortTitle || meta.title, meta.displayTitle, meta.referenceTitle, meta.undatedReferenceTitle,
     meta.symbol, meta.undatedSymbol, meta.uniqueSymbol, meta.englishSymbol, meta.uniqueEnglishSymbol, String(issueTag), meta.issueNumber, meta.variation, meta.year, meta.volumeNumber,
-    meta.mepsLanguageIndex, meta.publicationType, meta.categorySymbol, meta.bibleVersion, meta.hasChapterNumbers ? 1 : 0, meta.hasSectionNumbers ? 1 : 0, meta.mepsBuildNumber]);
+    meta.mepsLanguageIndex, meta.publicationType, meta.categorySymbol, meta.bibleVersion, meta.hasChapterNumbers ? 1 : 0, meta.hasSectionNumbers ? 1 : 0, meta.firstDatedTextDateOffset ?? null, meta.lastDatedTextDateOffset ?? null, meta.mepsBuildNumber]);
   run('INSERT INTO PublicationCategory (PublicationId, Category) VALUES (1, ?)', [meta.categorySymbol]);
   for (const a of meta.attributes || []) { run('INSERT INTO PublicationAttribute (PublicationId, Attribute) VALUES (1, ?)', [a]); run('INSERT INTO PublicationIssueAttribute (PublicationId, Attribute) VALUES (1, ?)', [a]); }
   run('INSERT INTO PublicationYear (PublicationId, Year) VALUES (1, ?)', [meta.year]);
@@ -146,6 +148,7 @@ export async function buildJwpub(project, media, opts) {
   const docItems = []; // pour le menu
   for (let i = 0; i < docs.length; i++) {
     const d = docs[i], p = processed[i];
+    syncTitles(d, d.html);
     const title = d.title || p.title || `Document ${i + 1}`;
     const blob = d.type === 2 ? null : await encryptContent(p.html, key);
 
@@ -180,8 +183,8 @@ export async function buildJwpub(project, media, opts) {
     }
 
     run(`INSERT INTO Document (DocumentId, PublicationId, MepsDocumentId, MepsLanguageIndex, Class, Type, SectionNumber, ChapterNumber, Title, TitleRich, TocTitle, TocTitleRich, ContextTitle, ContextTitleRich, FeatureTitle, FeatureTitleRich, Subtitle, SubtitleRich, FeatureSubtitle, FeatureSubtitleRich, Content, FirstFootnoteId, LastFootnoteId, FirstBibleCitationId, LastBibleCitationId, ParagraphCount, HasMediaLinks, HasLinks, FirstPageNumber, LastPageNumber, ContentLength, PreferredPresentation, ContentReworkedDate, HasPronunciationGuide)
-      VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, ?, NULL, ?, NULL, ?, NULL, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0)`,
-    [i, mepsIds[i], meta.mepsLanguageIndex, d.kind, Number(d.type) || 0, d.sectionNumber ?? 0, nz(d.chapterNumber ?? null), title, d.tocTitle || title, nz(d.contextTitle), nz(d.featureTitle), nz(d.subtitle), nz(d.featureSubtitle),
+      VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0)`,
+    [i, mepsIds[i], meta.mepsLanguageIndex, d.kind, Number(d.type) || 0, d.sectionNumber ?? 0, nz(d.chapterNumber ?? null), title, d.tocTitle || title, nz(d.contextTitle), rich(d.contextTitle), nz(d.featureTitle), rich(d.featureTitle), nz(d.subtitle), rich(d.subtitle), nz(d.featureSubtitle), rich(d.featureSubtitle),
       blob, firstFn, lastFn, firstBc, lastBc, p.paragraphs.length, (p.media.length || p.links.some((l) => l.type === 'video')) ? 1 : 0, p.links.length ? 1 : 0, nz(d.firstPage ?? null), nz(d.lastPage ?? null), utf8.encode(p.html).length, d.preferredPresentation || 'text']);
     run('INSERT INTO TextUnit (TextUnitId, Type, Id) VALUES (?, ?, ?)', [i, 'Document', i]);
     run('INSERT INTO DocumentMetadata (DocumentId, MetadataKey, Value, ValueRich) VALUES (?, ?, ?, NULL)', [i, 'MEPS:Title', title]);

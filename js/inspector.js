@@ -50,7 +50,7 @@ function renderDoc(root) {
   }
   const set = (k, num) => (v) => { d[k] = num ? (v === '' ? null : +v) : v; if (!num && v === '') d[k] = null; changed('docmeta'); emit('docmeta'); };
   bind(root, {
-    d_title: (v) => { d.title = v; changed('docmeta'); }, d_toc: set('tocTitle'), d_ctx: set('contextTitle'), d_ft: set('featureTitle'), d_sub: set('subtitle'), d_fsub: set('featureSubtitle'),
+    d_title: (v) => { d.title = v; d.titleManual = !!v; changed('docmeta'); }, d_toc: (v) => { d.tocTitle = v || null; d.tocManual = !!v; changed('docmeta'); emit('docmeta'); }, d_ctx: set('contextTitle'), d_ft: set('featureTitle'), d_sub: set('subtitle'), d_fsub: set('featureSubtitle'),
     d_kind: (v) => { flush(); d.kind = v; loadDoc(); changed('docmeta'); },
     d_type: set('type', true), d_pres: (v) => { d.preferredPresentation = v || 'text'; changed(); }, d_sec: set('sectionNumber', true), d_chap: set('chapterNumber', true), d_p1: set('firstPage', true), d_p2: set('lastPage', true), d_meps: set('mepsDocumentId', true),
   });

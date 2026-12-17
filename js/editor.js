@@ -183,6 +183,13 @@ function insertImageObj(r) {
   const cap = el && el.querySelector('figcaption p'); if (cap) { const r2 = document.createRange(); r2.selectNodeContents(cap); const s = getSelection(); s.removeAllRanges(); s.addRange(r2); }
 }
 
+/** Insère un bloc ; si le bloc sous le curseur satisfait `pred` (ex. un cantique), il est remplacé. */
+function insertHtmlReplacing(html, pred) {
+  const sel = getSelection(); let r = sel.rangeCount ? sel.anchorNode : null; if (r && r.nodeType === 3) r = r.parentElement;
+  while (r && r !== article && !pred(r)) r = r.parentElement;
+  if (r && r !== article) { const tpl = document.createElement('template'); tpl.innerHTML = html.trim(); const first = tpl.content.firstElementChild; r.replaceWith(tpl.content); normalize(); changed(); return first; }
+  const el = insertAfterCurrent(html); focusFirstEditable(el); return el;
+}
 function insertBlockHtml(html) { const el = insertAfterCurrent(html); focusFirstEditable(el); }
 function insertInline(html) { restoreSelection(); document.execCommand('insertHTML', false, html); normalize(); changed(); syncState(); }
 
@@ -354,7 +361,7 @@ function buildToolbar() {
   fillStyleSelect();
   styleSel.addEventListener('change', () => { const v = styleSel.value; if (v) applyStyle(v); article.focus(); syncState(); });
 
-  const profItems = () => (host.insertItems ? host.insertItems() : []).map((it) => ({ icon: it.icon, label: it.label, run: () => (it.inline ? insertInline(typeof it.html === 'function' ? it.html() : it.html) : insertBlockHtml(typeof it.html === 'function' ? it.html() : it.html)) }));
+  const profItems = () => (host.insertItems ? host.insertItems() : []).map((it) => ({ icon: it.icon, label: it.label, run: () => (it.run ? it.run() : it.inline ? insertInline(typeof it.html === 'function' ? it.html() : it.html) : insertBlockHtml(typeof it.html === 'function' ? it.html() : it.html)) }));
   const insertMenu = (e, b) => popupMenu(b, [
     ...(profItems().length ? [...profItems(), '-'] : []),
     { icon: 'type', label: 'Intertitre', run: () => insertTpl('h2') },
@@ -453,7 +460,7 @@ buildToolbar();
 
 return {
   flush: () => { clearTimeout(changeTimer); host.onChange(getHtml()); },
-  load, getHtml, replaceHtml: (h) => replaceHtml(h, true), insertImage: insertImageObj, insertInline, insertHtml: (h) => { const el = insertAfterCurrent(h); focusFirstEditable(el); }, setDark, applyStyle, setStyleSet,
+  load, getHtml, replaceHtml: (h) => replaceHtml(h, true), insertImage: insertImageObj, insertInline, insertHtmlReplacing, insertHtml: (h) => { const el = insertAfterCurrent(h); focusFirstEditable(el); }, setDark, applyStyle, setStyleSet,
   saveSelection, restoreSelection, selectedText, applyLink, removeLink, findNext, replaceCurrent, replaceAllText, syncState,
   refreshImages: () => { article.querySelectorAll('img[data-jw-media]').forEach((i) => { i.src = mediaUrl(i.getAttribute('data-jw-media')); }); },
   setImageCaption: (name, text) => { const fig = article.querySelector(`img[data-jw-media="${CSS.escape(name)}"]`)?.closest('figure'); const p = fig?.querySelector('figcaption p'); if (p) { p.textContent = text; changed(); } },

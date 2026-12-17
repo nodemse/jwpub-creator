@@ -72,6 +72,15 @@ function wholeLoc(m, doc) {
   return `${sym} — ${doc.title}`.slice(0, 80);
 }
 /** Passage choisi -> { html, loc, lo, hi, whole }. Aucun paragraphe sélectionné = document entier. */
+/** Extrait « document entier » d'un document d'une publication ouverte (ex. un cantique). Réutilise l'extrait s'il existe déjà. */
+export function wholeExtract(pub, doc) {
+  const m = pub.meta;
+  const old = S.project.extracts.find((x) => x.kind === 'pub' && x.refSymbol === m.symbol && String(x.refDocId) === String(doc.mepsId) && !x.refBegin);
+  if (old) return old;
+  const root = document.createElement('div'); root.innerHTML = doc.html;
+  const ps = buildPassage(root, [], null, null, m, doc);
+  return addExtract({ kind: 'pub', location: ps.loc, title: doc.title, refSymbol: m.symbol, refYear: m.year, refLang: m.langIndex, refTitle: m.refTitle, refShortTitle: m.shortTitle, refDocId: doc.mepsId, refClass: doc.cls, refBegin: ps.lo, refEnd: ps.hi, refType: m.type, refPublicationType: m.pubType, refCategory: m.cat, contentHtml: ps.html });
+}
 export function buildPassage(root, picked, lo, hi, m, doc) {
   if (!picked.length) {
     const c = cleanNode(root.cloneNode(true)); c.querySelectorAll('.groupFootnote').forEach((x) => x.remove());

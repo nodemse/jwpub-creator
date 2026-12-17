@@ -43,7 +43,7 @@ S.editor = createEditor({
     onSelectImage(name) { if ((S.sel.image || null) !== (name || null)) { S.sel.image = name || null; if (name) S.sel.link = null; emit('selection'); } },
     onSelectLink(info) { if (!sameLink(S.sel.link, info)) { S.sel.link = info; emit('selection'); } },
     openLink: (type, ctx) => openLink(type, ctx),
-    insertItems: () => { const items = S.project ? profileOf(S.project.meta).insert || [] : []; const d = S.project?.docs[S.index]; if (!d || String(d.kind) !== '40') return items; const c = wtColorOf(S.editor?.getHtml?.() || d.html); return items.map((i) => ({ ...i, html: wtRecolor(i.html, c) })); },
+    insertItems: () => { const items = S.project ? profileOf(S.project.meta).insert || [] : []; const d = S.project?.docs[S.index]; if (!d || String(d.kind) !== '40') return items; const c = wtColorOf(S.editor?.getHtml?.() || d.html); return items.map((i) => (i.html ? { ...i, html: wtRecolor(i.html, c) } : i)); },
     openFind: () => toggleFind(true),
   },
 });

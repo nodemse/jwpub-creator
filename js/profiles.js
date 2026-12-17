@@ -153,15 +153,30 @@ export const PROFILES = [
   {
     id: 'watchtower', em: '🗼', label: 'La Tour de Garde', desc: 'Numéro mensuel : couverture, sommaire, articles d’étude par semaine, articles de vie.',
     meta: { publicationType: 'Watchtower', categorySymbol: 'w', fileSymbol: 'w', symbolBase: 'w', title: 'La Tour de Garde annonce le Royaume de Jéhovah (étude)' }, fields: ['month'],
+    /** Titres de la publication comme dans le jwpub officiel : année après deux espaces, titre non daté, propriétés de l'édition, dates des semaines. */
+    finalize(meta, o) {
+      const loc = locale(); const month0 = o.month ?? 0; const weeks = mondays(meta.year, month0, 1).slice(0, 5); const yr = meta.year;
+      const base = meta.title.replace(/\s+\d{4}$/, ''); const short = `La Tour de Garde (étude)  ${yr}`;
+      meta.title = `${base}  ${yr}`; meta.shortTitle = short; meta.displayTitle = short; meta.referenceTitle = short; meta.undatedReferenceTitle = 'La Tour de Garde (étude)'; meta.undatedSymbol = 'w';
+      meta.issueNumber = month0 + 1;
+      if (weeks.length) {
+        const ymd = (d) => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); const a = weeks[0][0], b = weeks[weeks.length - 1][1];
+        meta.firstDatedTextDateOffset = ymd(a); meta.lastDatedTextDateOffset = ymd(b);
+        const dt = (d) => `${fmtDay(d, loc)}\u00a0${monthName(d.getMonth(), d.getFullYear(), loc)}\u00a0${d.getFullYear()}`;
+        meta.issueProperties = { title: `La Tour de Garde, ${monthName(month0, yr, loc)} ${yr}`, undatedTitle: 'La Tour de Garde (édition d’étude)', coverTitle: `Articles d’étude du ${dt(a)} au ${dt(b)}`, symbol: `${meta.symbol}.${String(month0 + 1).padStart(2, '0')}`, undatedSymbol: 'w' };
+      }
+      return meta;
+    },
     skeleton(meta, o) {
       const loc = locale(); const month0 = (o.month ?? 0); const weeks = mondays(meta.year, month0, 1);
       const mName = monthName(month0, meta.year, loc).toUpperCase() + ' ' + meta.year;
-      const cover = doc('Couverture', '39', `<header>\n<h1 class="coverTtl"><strong>${e(meta.shortTitle)}</strong></h1>\n<h2><strong>${e(mName)}</strong></h2>\n</header>\n<div class="copyrightInfo"><p class="st">© ${meta.year} Watch Tower Bible and Tract Society of Pennsylvania</p>\n</div>\n<div class="bodyTxt">\n<p class="sn"><strong>Ce document ne peut être vendu. Sa diffusion s’inscrit dans le cadre d’une œuvre mondiale d’enseignement biblique rendue possible par des offrandes volontaires.</strong></p>\n<p class="sn">Sauf indication contraire, les citations de la Bible sont tirées de la version en français moderne <em>La Bible. Traduction du monde nouveau</em>.</p>\n</div>`, { subtitle: mName });
+      const rngAll = weeks.length ? weekRange(weeks[0][0], weeks[weeks.length - 1][1], loc) : '';
+      const cover = doc('Édition d’étude', '39', `<header>\n<h1 class="coverTtl">Édition d’étude</h1>\n<h2><strong>${e(mName)}</strong></h2>\n<h2>ARTICLES D’ÉTUDE POUR : ${e(rngAll)}</h2>\n</header>\n<div class="copyrightInfo"><p class="st">© ${meta.year} Watch Tower Bible and Tract Society of Pennsylvania</p>\n</div>\n<div class="bodyTxt">\n<p class="sn"><strong>Ce document ne peut être vendu. Sa diffusion s’inscrit dans le cadre d’une œuvre mondiale d’enseignement biblique rendue possible par des offrandes volontaires.</strong></p>\n<p class="sn">Sauf indication contraire, les citations de la Bible sont tirées de la version en français moderne <em>La Bible. Traduction du monde nouveau</em>.</p>\n</div>`, { subtitle: mName });
       const arts = weeks.slice(0, 5).map(([a, b], i) => { const rng = weekRange(a, b, loc); return doc(`Article d’étude ${i + 1}`, '40', wtRecolor(wtStudy(`Article d’étude ${i + 1}`, rng), WT_COLORS[i % 4][0]), { contextTitle: rng }); });
       const toc = doc('Sommaire', '68', wtToc(arts.flatMap((d, i) => [`<h3>Article d’étude (${weekLabel(weeks[i][0], weeks[i][1], loc)})</h3>`, `<p class="se"> ${6 * (i + 1)}  <a class="it" data-jw-doc="${d.id}"><strong>${e(d.title)}</strong></a></p>`])), { featureTitle: 'Sommaire' });
-      return { docs: [cover, toc, ...arts], menu: [{ id: uid(), title: meta.shortTitle, children: [item('Couverture', cover), item('Sommaire', toc), ...arts.map((d) => item(d.title, d))] }] };
+      return { docs: [cover, toc, ...arts], menu: [{ id: uid(), title: meta.shortTitle, children: [item(cover.title, cover), item('Sommaire', toc), ...arts.map((d) => item(d.title, d))] }] };
     },
-    insert: [iconify('Question d’étude', '<p class="qu"><strong>1.</strong> Question d’étude ?</p>', 'edit'), iconify('Paragraphe numéroté', '<p><span class="parNum"></span>Texte du paragraphe.</p>', 'type'), iconify('Cantique', wtSong(), 'list'), iconify('Encadré « Que répondrais-tu ? »', wtReview(), 'box'), iconify('Encadré (information)', wtBox(), 'box'), iconify('Illustration avec légende', wtFigure(), 'image'), iconify('« En bref »', wtBrief(), 'layers'), iconify('Intertitre', '<h2 class="du-color--coolGray-700 du-textAlign--center"><strong>INTERTITRE</strong></h2>', 'type')],
+    insert: [iconify('Question d’étude', '<p class="qu"><strong>1.</strong> Question d’étude ?</p>', 'edit'), iconify('Paragraphe numéroté', '<p><span class="parNum"></span>Texte du paragraphe.</p>', 'type'), { icon: 'list', label: 'Cantique (titre automatique)…', run: () => import('./songs.js').then((m) => m.pickSong()) }, iconify('Encadré « Que répondrais-tu ? »', wtReview(), 'box'), iconify('Encadré (information)', wtBox(), 'box'), iconify('Illustration avec légende', wtFigure(), 'image'), iconify('« En bref »', wtBrief(), 'layers'), iconify('Intertitre', '<h2 class="du-color--coolGray-700 du-textAlign--center"><strong>INTERTITRE</strong></h2>', 'type')],
     actions: [{ label: 'Ajouter un article d’étude', run: () => addDocOfKind('40', 'Article d’étude', wtRecolor(wtStudy('Titre de l’article', '… – … 2027'), WT_COLORS[S.project.docs.filter((d) => d.kind === '40').length % 4][0])) }, { label: 'Ajouter un article (histoire, jeunes…)', run: () => addDocOfKind('11', 'Article') }, { label: 'Ajouter un encadré / chronique', run: () => addDocOfKind('10', 'Chronique') }, { label: 'Remplir les semaines du mois', run: fillWeeks }],
   },
   {
@@ -272,6 +287,7 @@ const $$all = (p) => [...p.querySelectorAll('#bgrid button')];
 
 // ------------------------------------------------------------------------------------------------ création d'un projet depuis un profil
 export function buildFromProfile(profile, meta, o = {}) {
+  if (profile.finalize) meta = profile.finalize(meta, o);
   const sk = profile.skeleton(meta, o);
   return { meta: { ...meta, profile: profile.id }, docs: sk.docs, menu: sk.menu };
 }

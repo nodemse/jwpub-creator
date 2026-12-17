@@ -55,7 +55,25 @@ export async function fitImage(file, w, h, type = 'image/jpeg') {
 }
 
 // ------------------------------------------------------------------------------------------------ document courant
-export function flush() { if (S.project && doc()) doc().html = S.editor.getHtml(); }
+/** Typographie française : espace insécable avant : ; ! ? » et après «. */
+export const frTypo = (t) => String(t).replace(/ ([:;!?»])/g, '\u00a0$1').replace(/« /g, '«\u00a0');
+const plain = (el) => (el ? el.textContent.replace(/[ \t\r\n]+/g, ' ').trim() : '');
+/** Titres gérés comme dans les publications officielles : pour un article d'étude (classe 40), Title = TocTitle = le <h1>,
+ *  ContextTitle = la période du bandeau. Les articles « 10 » et « 79 » : Title = le <h1>. Un titre modifié à la main n'est plus écrasé. */
+export function syncTitles(d, html = d.html) {
+  const k = String(d.kind); if (!['40', '10', '79'].includes(k) || !html) return false;
+  const root = new DOMParser().parseFromString(`<div>${html}</div>`, 'text/html'); const fr = S.project?.meta.mepsLanguageIndex === 3; const T = (t) => (fr ? frTypo(t) : t);
+  let changed = false; const set = (key, v) => { if (v && d[key] !== v) { d[key] = v; changed = true; } };
+  const h1 = plain(root.querySelector('h1'));
+  if (h1 && !d.titleManual) { const old = d.title; set('title', T(h1)); if (!d.tocManual) set('tocTitle', T(h1)); if (changed && old !== d.title) renameMenu(d, old); }
+  if (k === '40') set('contextTitle', T(plain(root.querySelector('.contextTtl'))));
+  return changed;
+}
+function renameMenu(d, old) {
+  const walk = (a) => a.forEach((i) => { if (i.docId === d.id && (i.title === old || !i.title)) i.title = d.title; if (i.children) walk(i.children); });
+  walk(S.project.menu || []);
+}
+export function flush() { if (S.project && doc()) { const d = doc(); d.html = S.editor.getHtml(); if (syncTitles(d)) queueMicrotask(() => { emit('docmeta'); emit('menu'); }); } }
 export function loadDoc() {
   const d = doc(); if (!d) return;
   S.editor.load({ html: d.html, docClass: d.kind, symbol: S.project.meta.symbol, lang: S.project.meta.languageSymbol, dark: document.body.classList.contains('cc-theme--dark'), mediaUrl });
