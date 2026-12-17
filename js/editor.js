@@ -92,8 +92,10 @@ const topBlockOf = (node) => {
   while (el && el !== article) { if (/^(P|H[1-6])$/.test(el.tagName)) return el; el = el.parentElement; }
   return null;
 };
-const currentBlock = () => { const s = getSelection(); return s.rangeCount ? topBlockOf(s.anchorNode) : null; };
-const rootBlock = (el) => { while (el && el.parentElement !== article) el = el.parentElement; return el; };
+// Bloc sous le curseur ; si l'éditeur a perdu le focus (clic dans un panneau latéral), on reprend la dernière position connue.
+const currentBlock = () => { const s = getSelection(); const n = s.rangeCount && article.contains(s.anchorNode) ? s.anchorNode : savedRange?.startContainer; return n && article.contains(n) ? topBlockOf(n) : null; };
+// bloc « déplaçable » contenant el : enfant direct de l'article ou de son <div class="bodyTxt"> (et non le conteneur entier, sinon on insérerait à la fin)
+const rootBlock = (el) => { while (el && el !== article) { const p = el.parentElement; if (p === article || (p && p.parentElement === article && p.classList.contains('bodyTxt'))) return el; el = p; } return null; };
 
 function retag(el, tag, cls) {
   let target = el;
@@ -153,10 +155,10 @@ function placeCaret(el, atEnd = true) {
 
 /* ----------------------------------------------------------------------------------------------- INSERTIONS */
 function insertAfterCurrent(html) {
-  const b = currentBlock(); const anchor = b ? rootBlock(b) : article.lastElementChild;
+  const b = currentBlock(); const anchor = (b ? rootBlock(b) : null) || (article.querySelector(':scope > .bodyTxt')?.lastElementChild) || article.lastElementChild;
   const tpl = document.createElement('template'); tpl.innerHTML = html.trim();
   const frag = tpl.content; const first = frag.firstElementChild;
-  if (anchor && anchor.parentElement === article) anchor.after(frag); else article.appendChild(frag);
+  if (anchor && anchor !== article) anchor.after(frag); else article.appendChild(frag);
   normalize(); changed();
   return first;
 }
@@ -228,6 +230,7 @@ function moveBlock(dir) {
 
 /* ----------------------------------------------------------------------------------------------- LIENS */
 let savedRange = null;
+document.addEventListener('selectionchange', () => { const s = getSelection(); if (s.rangeCount && article.contains(s.anchorNode)) savedRange = s.getRangeAt(0).cloneRange(); });
 function saveSelection() { const s = getSelection(); if (s.rangeCount && article.contains(s.anchorNode)) savedRange = s.getRangeAt(0).cloneRange(); return savedRange; }
 function restoreSelection() { if (!savedRange) return false; article.focus(); const s = getSelection(); s.removeAllRanges(); s.addRange(savedRange); return true; }
 const selectedText = () => { const s = getSelection(); return s.rangeCount && article.contains(s.anchorNode) ? s.toString() : (savedRange ? savedRange.toString() : ''); };

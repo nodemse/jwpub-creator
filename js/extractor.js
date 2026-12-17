@@ -76,9 +76,9 @@ function wholeLoc(m, doc) {
 export function wholeExtract(pub, doc) {
   const m = pub.meta;
   const old = S.project.extracts.find((x) => x.kind === 'pub' && x.refSymbol === m.symbol && String(x.refDocId) === String(doc.mepsId) && !x.refBegin);
-  if (old) return old;
   const root = document.createElement('div'); root.innerHTML = doc.html;
   const ps = buildPassage(root, [], null, null, m, doc);
+  if (old) { if (old.minimal) { old.contentHtml = ps.html; old.contentText = ps.html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(); old.refBegin = ps.lo; old.refEnd = ps.hi; delete old.minimal; changed('extracts'); emit('extracts'); } return old; }
   return addExtract({ kind: 'pub', location: ps.loc, title: doc.title, refSymbol: m.symbol, refYear: m.year, refLang: m.langIndex, refTitle: m.refTitle, refShortTitle: m.shortTitle, refDocId: doc.mepsId, refClass: doc.cls, refBegin: ps.lo, refEnd: ps.hi, refType: m.type, refPublicationType: m.pubType, refCategory: m.cat, contentHtml: ps.html });
 }
 export function buildPassage(root, picked, lo, hi, m, doc) {

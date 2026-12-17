@@ -197,6 +197,9 @@ initSidebar(); initInspector();
     const r = document.caretRangeFromPoint ? document.caretRangeFromPoint(x, y) : null; if (!r) return;
     const s = getSelection(); s.removeAllRanges(); s.addRange(r);
   };
+  // clic sur « Cantique 0 » (ou double-clic sur un cantique) : ouvre le sélecteur de cantique
+  const songP = (el) => { const p = el?.closest?.('p'); return p && art.contains(p) && /^\s*cantique\s*\d+/i.test(p.textContent) ? p : null; };
+  art.addEventListener('click', (e) => { const p = songP(e.target); const st = e.target.closest?.('strong, a.xt'); if (!p || !st || !p.contains(st) || !/^\s*cantique\s*\d+/i.test(st.textContent)) return; if (/^\s*cantique\s*0\s*$/i.test(st.textContent) || e.detail >= 2) import('./songs.js').then((m) => m.pickSong()); });
   const KINDS = ['application/x-jw-media', 'application/x-jw-xt', 'application/x-jw-vid', 'application/x-jw-pass', 'Files'];
   art.addEventListener('dragover', (e) => { const t = [...(e.dataTransfer?.types || [])]; if (KINDS.some((k) => t.includes(k))) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; art.classList.add('extractDrop'); } });
   ['dragleave', 'dragend'].forEach((n) => art.addEventListener(n, () => art.classList.remove('extractDrop')));

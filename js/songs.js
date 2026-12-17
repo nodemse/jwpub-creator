@@ -1,8 +1,10 @@
 // Insertion d'un cantique : numéro → titre automatique → lien (extrait) vers le cantique, comme dans les publications officielles.
 // Aucun téléchargement n'est nécessaire : le titre et l'identifiant du cantique sont intégrés (français). Si le recueil « sjj »
 // a été ouvert dans l'app, l'extrait contient en plus le texte complet du cantique.
-import { S, esc } from './state.js';
-import { $, dialog, toast } from './ui.js';
+import { S, esc, changed, emit } from './state.js';
+import { $, dialog, toast, pickFile } from './ui.js';
+import * as api from './jwapi.js';
+import { openPubFile } from './extractor.js';
 import * as store from './store.js';
 import { SONGS_F, SJJ_META } from './songs_F.js';
 import { readPub, wholeExtract } from './extractor.js';
@@ -28,6 +30,13 @@ function lookup(pub, n) {
   return null;
 }
 
+/** Complète avec le texte complet les extraits de cantiques créés sans le recueil. */
+export function upgradeSongExtracts(pub) {
+  let n = 0;
+  for (const x of S.project.extracts.filter((y) => y.minimal && y.refSymbol === 'sjj')) { const d = pub.docs.find((z) => String(z.mepsId) === String(x.refDocId)); if (d) { wholeExtract(pub, d); n++; } }
+  return n;
+}
+
 /** Extrait du cantique (réutilisé s'il existe déjà). */
 export function songExtract(n, title, mepsId, pub = null, doc = null) {
   if (pub && doc) return wholeExtract(pub, doc);
@@ -35,7 +44,7 @@ export function songExtract(n, title, mepsId, pub = null, doc = null) {
   if (old) return old;
   const M = SJJ_META;
   return addExtract({ kind: 'pub', location: `sjj cant. ${n}`, title, refSymbol: 'sjj', refYear: M.year, refLang: S.project.meta.mepsLanguageIndex, refTitle: M.refTitle, refShortTitle: M.shortTitle, refDocId: mepsId, refClass: 31, refBegin: '', refEnd: '', refType: M.type, refPublicationType: M.pubType, refCategory: M.cat,
-    contentHtml: `<header>\n<p class="contextTtl"><strong>CANTIQUE ${n}</strong></p>\n<h1><strong>${esc(title)}</strong></h1>\n</header>` });
+    minimal: true, contentHtml: `<header>\n<p class="contextTtl"><strong>CANTIQUE ${n}</strong></p>\n<h1><strong>${esc(title)}</strong></h1>\n</header>` });
 }
 
 export const songHtml = (n, title, xtId) => `<div class="du-color--textSubdued du-margin-vertical--8"><p class="pubRefs">${xtId ? `<a class="xt" data-jw-xt="${xtId}"><strong>CANTIQUE ${n}</strong></a>` : `<strong>CANTIQUE ${n}</strong>`} ${esc(title)}</p></div>`;
@@ -44,15 +53,21 @@ const mwbLink = (n, xtId) => (xtId ? `<a class="xt" data-jw-xt="${xtId}"><strong
 /** Boîte « Cantique » : on tape le numéro, le titre arrive tout seul. */
 export async function pickSong() {
   S.editor.saveSelection?.();
-  const pub = await findSjj();
+  let pub = await findSjj();
+  if (pub) upgradeSongExtracts(pub);
   let chosen = null;
   const r = await dialog(`<h3>Insérer un cantique</h3>
     <label class="fld"><span>Numéro du cantique</span><input id="sg_n" type="number" min="1" max="${SONGS_F.length}" style="width:100%;height:36px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--bg);color:var(--fg)"></label>
     <label class="fld"><span>Titre</span><input id="sg_t" style="width:100%;height:36px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--bg);color:var(--fg)" placeholder="rempli automatiquement"></label>
-    <div class="hint" id="sg_h"></div>`, [['cancel', 'Annuler'], ['ok', 'Insérer', true]], {
+    <div class="hint" id="sg_h"></div>
+    <div class="hint" id="sg_s"></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button type="button" class="btn" id="sg_dl">Télécharger le recueil (sjj)</button><button type="button" class="btn" id="sg_imp">Importer le fichier .jwpub…</button></div>`, [['cancel', 'Annuler'], ['ok', 'Insérer', true]], {
     validate: () => (!(+$('#sg_n').value) || !$('#sg_t').value.trim() ? 'Entrez le numéro (et le titre si le cantique est inconnu).' : ''),
     onOpen: () => {
       $('#sg_n').focus();
+      const st = () => { $('#sg_s').textContent = pub ? 'Recueil de cantiques importé : les extraits contiendront le texte complet.' : 'Recueil de cantiques non importé : les extraits ne contiennent que le titre. Téléchargez le recueil puis importez-le pour avoir le texte.'; }; st();
+      $('#sg_dl').addEventListener('click', async () => { try { const r = await api.pubFiles({ key: 'sjj', lang: S.project.meta.languageSymbol || 'F', format: 'JWPUB' }); const f = r.files[0]; if (!f) return toast('Recueil introuvable pour cette langue.'); api.openDownload(f.url); toast('Téléchargement lancé : importez ensuite le fichier ici.'); } catch (e) { toast(e.message); } });
+      $('#sg_imp').addEventListener('click', async () => { const f = await pickFile('.jwpub'); if (!f) return; try { const p = await openPubFile(f); if (p.meta.symbol !== 'sjj') return toast('Ce fichier n’est pas le recueil de cantiques (sjj).'); pub = p; cache = null; const n = upgradeSongExtracts(p); st(); toast(`Recueil importé${n ? ` — ${n} extrait(s) complété(s)` : ''}.`); } catch (e) { toast(e.message); } });
       $('#sg_n').addEventListener('input', () => { const n = +$('#sg_n').value; chosen = n ? lookup(pub, n) : null; $('#sg_t').value = chosen ? chosen.title : ''; $('#sg_h').textContent = !n ? '' : chosen ? 'Le cantique sera relié à son extrait.' : 'Cantique inconnu : le titre sera inséré sans lien.'; });
     },
   });
