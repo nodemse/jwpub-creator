@@ -62,12 +62,16 @@ ${mwbPart('sheep', 8, 'Étude biblique de l’assemblée', 30, 'Livre, chapitre,
 // ------------------------------------------------------------------------------------------------ gabarits : Tour de Garde
 /** Les 4 couleurs d'article de La Tour de Garde (relevées dans les numéros officiels). */
 export const WT_COLORS = [['coral-500', 'Corail'], ['cyan-600', 'Cyan'], ['gold-600', 'Or'], ['indigo-600', 'Indigo']];
-const WT_RE = /du-(bgColor|borderColor)--(coral-500|cyan-600|gold-600|indigo-600)/g;
-export const wtColorOf = (html) => { const m = /du-(?:bgColor|borderColor)--(coral-500|cyan-600|gold-600|indigo-600)/.exec(html || ''); return m ? m[1] : 'coral-500'; };
+/** Toutes les teintes de collector.css (24 teintes × 10 nuances). Les numéros officiels utilisent surtout la nuance 500 ou 600. */
+export const WT_HUES = ['coral', 'orange', 'amber', 'gold', 'yellow', 'lime', 'green', 'sage', 'mint', 'jade', 'teal', 'turquoise', 'cyan', 'blue', 'indigo', 'violet', 'purple', 'pink', 'red', 'maroon', 'brown', 'warmGray', 'coolGray', 'gray'];
+export const WT_SHADES = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900];
+// teinte d'accent = tout du-bgColor/du-borderColor sauf le fond gris clair des encadrés (warmGray-50)
+const WT_RE = /du-(bgColor|borderColor)--(?!warmGray-50\b)([A-Za-z]+-\d+)/g;
+export const wtColorOf = (html) => { const m = /dc-bleedToArticleEdge[^"]*du-bgColor--([A-Za-z]+-\d+)/.exec(html || '') || /du-borderColor--(?!warmGray-50\b)([A-Za-z]+-\d+)/.exec(html || ''); return m ? m[1] : 'coral-500'; };
 /** Applique une couleur à tout l'article : bandeau de dates, filets, « En bref », encadrés. Les encadrés or et indigo ont un fond gris clair (comme les numéros officiels). */
 export function wtRecolor(html, color) {
   let h = html.replace(WT_RE, (_, k) => `du-${k}--${color}`);
-  const tinted = /^(gold|indigo)/.test(color);
+  const tinted = /^(gold|indigo)-[5-9]00$/.test(color);
   h = h.replace(/<div class="boxSupplement([^"]*)"/g, (_, c) => { c = c.replace(' du-bgColor--warmGray-50', ''); return `<div class="boxSupplement${tinted ? ' du-bgColor--warmGray-50' : ''}${c}"`; });
   return h;
 }

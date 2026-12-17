@@ -164,3 +164,12 @@ ul.issues { margin: 8px 0 0; padding-left: 18px; max-height: 38vh; overflow: aut
 body.dock-open #ed-scroll, body.dock-open #ed-toolbar { margin-right: min(400px, 94vw); } @media (min-width: 761px) { body.dock-open #side { width: 240px !important; } body.dock-open #sideResize { display: none; } }
 @media (max-width: 760px) { #dock { top: auto; height: 62vh; width: 100%; border-left: 0; border-top: 1px solid var(--line); } body.dock-open #ed-scroll { margin-right: 0; } }
 .extractDrop { outline: 2px dashed var(--accent); outline-offset: -4px; }
+
+/* sélecteur de couleur d'article */
+.wtc-prev{border:1px solid var(--line);border-radius:8px;padding:6px;margin-bottom:6px;background:#fff;color:#222}
+.wtc-cur{font-size:12px;margin:2px 0 6px;color:var(--fg-2)}
+.wtc-grid{display:grid;grid-template-columns:62px repeat(10,1fr);gap:2px;align-items:center}
+.wtc-h{font-size:10px;color:var(--fg-2);overflow:hidden;text-overflow:ellipsis}
+.wtc-s{height:18px;border:0;border-radius:3px;cursor:pointer;padding:0;outline-offset:1px}
+.wtc-s:hover{outline:2px solid var(--fg)}
+.wtc-s.on{outline:2px solid #000;box-shadow:0 0 0 2px #fff inset}
