@@ -190,7 +190,9 @@ function insertHtmlReplacing(html, pred) {
   if (r && r !== article) { const tpl = document.createElement('template'); tpl.innerHTML = html.trim(); const first = tpl.content.firstElementChild; r.replaceWith(tpl.content); normalize(); changed(); return first; }
   const el = insertAfterCurrent(html); focusFirstEditable(el); return el;
 }
-function insertBlockHtml(html) { const el = insertAfterCurrent(html); focusFirstEditable(el); }
+function insertBlockHtml(html) { const el = insertAfterCurrent(html); focusFirstEditable(el); renumber(); }
+/** Cahier Vie et ministère : les parties « 1. », « 2. »… sont renumérotées dans l'ordre du document après chaque insertion ou déplacement. */
+function renumber() { if (!host.renumberParts?.()) return; let n = 0; article.querySelectorAll('h3 > strong').forEach((s) => { const t = s.firstChild; if (t && t.nodeType === 3 && /^\d+\.\s/.test(t.nodeValue)) t.nodeValue = t.nodeValue.replace(/^\d+\./, `${++n}.`); }); }
 function insertInline(html) { restoreSelection(); document.execCommand('insertHTML', false, html); normalize(); changed(); syncState(); }
 
 function doFootnote() {
@@ -455,12 +457,46 @@ article.addEventListener('keydown', e => {
     if (p && p.matches('p') && p.querySelector(':scope > span.parNum')) setTimeout(() => { const n = currentBlock(); if (n && n !== p) { stripParNum(n); const s = document.createElement('span'); s.className = 'parNum'; n.insertBefore(s, n.firstChild); normalize(); } }, 0);
   }
 });
+// ---- glisser-déposer de blocs : poignée « ⠿ » pour déplacer un bloc, et dépôt de blocs venant de l'onglet « Blocs »
+const grip = document.createElement('div'); grip.className = 'blk-grip'; grip.textContent = '⠿'; grip.draggable = true; grip.hidden = true; grip.title = 'Glisser pour déplacer ce bloc'; document.body.append(grip);
+const dropLine = document.createElement('div'); dropLine.className = 'blk-drop'; dropLine.hidden = true; document.body.append(dropLine);
+let hoverBlock = null, dragEl = null;
+const placeGrip = (el) => { hoverBlock = el; if (!el || !el.isConnected) { grip.hidden = true; return; } const r = el.getBoundingClientRect(); const sr = scroller.getBoundingClientRect(); if (r.bottom < sr.top || r.top > sr.bottom) { grip.hidden = true; return; } grip.style.top = Math.max(sr.top, r.top) + 2 + 'px'; grip.style.left = Math.max(4, r.left - 28) + 'px'; grip.hidden = false; };
+// bloc « déplaçable » : enfant direct de l'article, ou de son <div class="bodyTxt"> (les paragraphes d'une publication y sont rangés)
+const isSlot = (k) => k.parentElement === article || (k.parentElement?.parentElement === article && k.parentElement.classList.contains('bodyTxt'));
+const blockOf = (el) => { while (el && el !== article && !isSlot(el)) el = el.parentElement; return el && el !== article ? el : null; };
+const slots = () => [...article.children].flatMap((k) => (k.classList.contains('bodyTxt') ? [...k.children] : [k]));
+article.addEventListener('mousemove', (e) => { if (dragEl) return; const b = blockOf(e.target); if (b) placeGrip(b); });
+scroller.addEventListener('scroll', () => placeGrip(hoverBlock));
+scroller.addEventListener('mouseleave', (e) => { if (e.relatedTarget !== grip) grip.hidden = true; });
+grip.addEventListener('mouseleave', (e) => { if (!dragEl && !article.contains(e.relatedTarget)) grip.hidden = true; });
+grip.addEventListener('dragstart', (e) => { dragEl = hoverBlock; if (!dragEl) return e.preventDefault(); e.dataTransfer.setData('application/x-jw-move', '1'); e.dataTransfer.setData('text/plain', 'bloc'); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setDragImage(dragEl, 10, 10); } catch {} dragEl.classList.add('blk-dragging'); });
+const endDrag = () => { dragEl?.classList.remove('blk-dragging'); dragEl = null; dropLine.hidden = true; };
+grip.addEventListener('dragend', endDrag);
+const dropPos = (x, y) => {
+  const under = blockOf(document.elementFromPoint(x, y)); if (under && under !== dragEl) { const r = under.getBoundingClientRect(); return { ref: under, after: y >= r.top + r.height / 2 }; }
+  let last = null; for (const k of slots()) { const r = k.getBoundingClientRect(); if (y < r.top + r.height / 2) return { ref: k, after: false }; last = k; } return { ref: last, after: true };
+};
+const showLine = (pos) => { if (!pos.ref) return; const r = pos.ref.getBoundingClientRect(); dropLine.style.left = r.left + 'px'; dropLine.style.width = r.width + 'px'; dropLine.style.top = (pos.after ? r.bottom : r.top) - 1 + 'px'; dropLine.hidden = false; };
+const isBlockDrag = (e) => { const t = [...(e.dataTransfer?.types || [])]; return t.includes('application/x-jw-move') || t.includes('application/x-jw-block'); };
+article.addEventListener('dragover', (e) => { if (!isBlockDrag(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = dragEl ? 'move' : 'copy'; showLine(dropPos(e.clientX, e.clientY)); });
+article.addEventListener('dragleave', (e) => { if (!article.contains(e.relatedTarget)) dropLine.hidden = true; });
+article.addEventListener('drop', async (e) => {
+  if (!isBlockDrag(e)) return; e.preventDefault(); const pos = dropPos(e.clientX, e.clientY); dropLine.hidden = true;
+  if (dragEl) { if (pos.ref && pos.ref !== dragEl && !dragEl.contains(pos.ref)) { (pos.after ? pos.ref.after(dragEl) : pos.ref.before(dragEl)); normalize(); renumber(); changed(); placeGrip(dragEl); } endDrag(); return; }
+  const it = host.takeDragBlock?.(); if (!it) return;
+  if (it.run) { const r = document.caretRangeFromPoint?.(e.clientX, e.clientY); if (r) { const s = getSelection(); s.removeAllRanges(); s.addRange(r); saveSelection(); } return it.run(); }
+  const html = typeof it.html === 'function' ? it.html() : it.html; const tpl = document.createElement('template'); tpl.innerHTML = String(html).trim();
+  const first = tpl.content.firstElementChild; if (!first) return;
+  if (!pos.ref) article.append(tpl.content); else if (pos.after) pos.ref.after(tpl.content); else pos.ref.before(tpl.content);
+  normalize(); renumber(); changed(); focusFirstEditable(first);
+});
 document.execCommand('defaultParagraphSeparator', false, 'p');
 buildToolbar();
 
 return {
   flush: () => { clearTimeout(changeTimer); host.onChange(getHtml()); },
-  load, getHtml, replaceHtml: (h) => replaceHtml(h, true), insertImage: insertImageObj, insertInline, insertHtmlReplacing, insertHtml: (h) => { const el = insertAfterCurrent(h); focusFirstEditable(el); }, setDark, applyStyle, setStyleSet,
+  load, getHtml, replaceHtml: (h) => replaceHtml(h, true), insertImage: insertImageObj, insertInline, insertHtmlReplacing, insertHtml: (h) => { const el = insertAfterCurrent(h); focusFirstEditable(el); renumber(); }, setDark, applyStyle, setStyleSet,
   saveSelection, restoreSelection, selectedText, applyLink, removeLink, findNext, replaceCurrent, replaceAllText, syncState,
   refreshImages: () => { article.querySelectorAll('img[data-jw-media]').forEach((i) => { i.src = mediaUrl(i.getAttribute('data-jw-media')); }); },
   setImageCaption: (name, text) => { const fig = article.querySelector(`img[data-jw-media="${CSS.escape(name)}"]`)?.closest('figure'); const p = fig?.querySelector('figcaption p'); if (p) { p.textContent = text; changed(); } },

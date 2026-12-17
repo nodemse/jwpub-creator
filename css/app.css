@@ -173,3 +173,18 @@ body.dock-open #ed-scroll, body.dock-open #ed-toolbar { margin-right: min(400px,
 .wtc-s{height:18px;border:0;border-radius:3px;cursor:pointer;padding:0;outline-offset:1px}
 .wtc-s:hover{outline:2px solid var(--fg)}
 .wtc-s.on{outline:2px solid #000;box-shadow:0 0 0 2px #fff inset}
+
+.pg-title{font-weight:700;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--fg-2);margin:12px 0 4px}
+.profile-groups{max-height:52vh;overflow:auto;padding-right:4px}
+
+/* glisser-déposer de blocs */
+.blk-grip{position:fixed;z-index:60;width:22px;height:26px;display:flex;align-items:center;justify-content:center;border-radius:6px;background:var(--bg-2,#f1f1f4);border:1px solid var(--line);cursor:grab;color:var(--fg-2);font-size:15px;user-select:none;box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.blk-grip:hover{background:var(--accent,#2f6fed);color:#fff}
+.blk-drop{position:fixed;height:3px;background:var(--accent,#2f6fed);border-radius:2px;z-index:61;pointer-events:none}
+.blk-dragging{opacity:.35}
+.tree-row.drop-doc{outline:2px dashed var(--accent,#2f6fed)}
+.blk-row{display:flex;align-items:center;gap:8px;padding:7px 9px;border:1px solid var(--line);border-radius:8px;margin:4px 2px;cursor:grab;background:var(--bg);font-size:13px}
+.blk-row:hover{border-color:var(--accent,#2f6fed)}
+.blk-row .gr{color:var(--fg-2)}
+.blk-h{font-weight:700;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--fg-2);margin:12px 2px 2px}
+.row.drop-before{box-shadow:0 -2px 0 var(--accent,#2f6fed)}.row.drop-after{box-shadow:0 2px 0 var(--accent,#2f6fed)}

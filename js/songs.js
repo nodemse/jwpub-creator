@@ -1,56 +1,80 @@
-// Insertion d'un cantique : on choisit le numéro, le titre se remplit tout seul, et (si le recueil « sjj » est ouvert dans
-// l'app) le cantique devient un vrai extrait cliquable, comme dans les publications officielles.
+// Insertion d'un cantique : numéro → titre automatique → lien (extrait) vers le cantique, comme dans les publications officielles.
+// Aucun téléchargement n'est nécessaire : le titre et l'identifiant du cantique sont intégrés (français). Si le recueil « sjj »
+// a été ouvert dans l'app, l'extrait contient en plus le texte complet du cantique.
 import { S, esc } from './state.js';
-import { $, dialog, toast, pickFile } from './ui.js';
+import { $, dialog, toast } from './ui.js';
 import * as store from './store.js';
-import { SONGS_F } from './songs_F.js';
-import { readPub, openPubFile, wholeExtract } from './extractor.js';
+import { SONGS_F, SJJ_META } from './songs_F.js';
+import { readPub, wholeExtract } from './extractor.js';
+import { addExtract } from './links.js';
 
 const clean = (t) => String(t || '').replace(/^«\s*|\s*»$/g, '').replace(/\u00a0/g, ' ').trim();
-let cache = null; // { key, pub }
+let cache = null;
 
-/** Recueil de cantiques (sjj) déjà ouvert dans l'app, dans la langue de la publication. */
+/** Recueil de cantiques (sjj) éventuellement déjà ouvert dans l'app. */
 async function findSjj() {
-  const lang = S.project.meta.mepsLanguageIndex;
-  const rec = (await store.listPubs()).find((r) => r.meta.symbol === 'sjj' && r.meta.langIndex === lang) || (await store.listPubs()).find((r) => r.meta.symbol === 'sjj');
-  if (!rec) return null;
-  if (cache?.key === rec.key) return cache.pub;
-  const pub = await readPub(rec.bytes, S.SQL); cache = { key: rec.key, pub }; return pub;
+  try {
+    const lang = S.project.meta.mepsLanguageIndex; const all = await store.listPubs();
+    const rec = all.find((r) => r.meta.symbol === 'sjj' && r.meta.langIndex === lang) || all.find((r) => r.meta.symbol === 'sjj');
+    if (!rec) return null; if (cache?.key === rec.key) return cache.pub;
+    const pub = await readPub(rec.bytes, S.SQL); cache = { key: rec.key, pub }; return pub;
+  } catch { return null; }
 }
 const numOf = (d) => { const m = /(\d+)/.exec(d.context || ''); return m ? +m[1] : null; };
 
-/** Titre d'un cantique (numéro) : depuis le recueil ouvert, sinon depuis la liste française intégrée. */
-function titleOf(pub, n) {
-  if (pub) { const d = pub.docs.find((x) => String(x.cls) === '31' && numOf(x) === n); if (d) return { title: clean(d.title), doc: d }; }
-  if (S.project.meta.mepsLanguageIndex === 3) { const s = SONGS_F.find((x) => x[0] === n); if (s) return { title: s[2], doc: null }; }
+function lookup(pub, n) {
+  if (pub) { const d = pub.docs.find((x) => String(x.cls) === '31' && numOf(x) === n); if (d) return { title: clean(d.title), mepsId: d.mepsId, doc: d }; }
+  if (S.project.meta.mepsLanguageIndex === 3) { const s = SONGS_F.find((x) => x[0] === n); if (s) return { title: s[2], mepsId: s[1], doc: null }; }
   return null;
 }
-export const songHtml = (n, title, xtId) => `<div class="du-color--textSubdued du-margin-vertical--8"><p class="pubRefs">${xtId ? `<a class="xt" data-jw-xt="${xtId}"><strong>CANTIQUE ${n}</strong></a>` : `<strong>CANTIQUE ${n}</strong>`} ${esc(title)}</p></div>`;
 
-/** Boîte de dialogue « Cantique » ; insère (ou remplace le cantique sous le curseur). */
+/** Extrait du cantique (réutilisé s'il existe déjà). */
+export function songExtract(n, title, mepsId, pub = null, doc = null) {
+  if (pub && doc) return wholeExtract(pub, doc);
+  const old = S.project.extracts.find((x) => x.kind === 'pub' && x.refSymbol === 'sjj' && String(x.refDocId) === String(mepsId));
+  if (old) return old;
+  const M = SJJ_META;
+  return addExtract({ kind: 'pub', location: `sjj cant. ${n}`, title, refSymbol: 'sjj', refYear: M.year, refLang: S.project.meta.mepsLanguageIndex, refTitle: M.refTitle, refShortTitle: M.shortTitle, refDocId: mepsId, refClass: 31, refBegin: '', refEnd: '', refType: M.type, refPublicationType: M.pubType, refCategory: M.cat,
+    contentHtml: `<header>\n<p class="contextTtl"><strong>CANTIQUE ${n}</strong></p>\n<h1><strong>${esc(title)}</strong></h1>\n</header>` });
+}
+
+export const songHtml = (n, title, xtId) => `<div class="du-color--textSubdued du-margin-vertical--8"><p class="pubRefs">${xtId ? `<a class="xt" data-jw-xt="${xtId}"><strong>CANTIQUE ${n}</strong></a>` : `<strong>CANTIQUE ${n}</strong>`} ${esc(title)}</p></div>`;
+const mwbLink = (n, xtId) => (xtId ? `<a class="xt" data-jw-xt="${xtId}"><strong>Cantique ${n}</strong></a>` : `<strong>Cantique ${n}</strong>`);
+
+/** Boîte « Cantique » : on tape le numéro, le titre arrive tout seul. */
 export async function pickSong() {
-  S.editor.saveSelection?.(); // position du curseur avant d'ouvrir la boîte
-  let pub = await findSjj();
-  const body = () => `<h3>Insérer un cantique</h3>
-    <label>Numéro du cantique<input id="sg_n" type="number" min="1" max="${SONGS_F.length}" value="" style="width:100%;height:36px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--bg);color:var(--fg)"></label>
-    <div id="sg_t" style="margin:10px 0;min-height:22px;font-weight:600"></div>
-    <label class="chk"><input type="checkbox" id="sg_x" checked> Lien vers le cantique (extrait du recueil)</label>
-    <div class="hint" id="sg_h"></div>
-    <button type="button" id="sg_open" class="ghost" style="margin-top:6px">Ouvrir le recueil de cantiques (sjj .jwpub)…</button>`;
+  S.editor.saveSelection?.();
+  const pub = await findSjj();
   let chosen = null;
-  const r = await dialog(body(), [['cancel', 'Annuler'], ['ok', 'Insérer', true]], {
-    validate: () => (!chosen ? 'Entrez un numéro de cantique connu.' : ''),
+  const r = await dialog(`<h3>Insérer un cantique</h3>
+    <label class="fld"><span>Numéro du cantique</span><input id="sg_n" type="number" min="1" max="${SONGS_F.length}" style="width:100%;height:36px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--bg);color:var(--fg)"></label>
+    <label class="fld"><span>Titre</span><input id="sg_t" style="width:100%;height:36px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--bg);color:var(--fg)" placeholder="rempli automatiquement"></label>
+    <div class="hint" id="sg_h"></div>`, [['cancel', 'Annuler'], ['ok', 'Insérer', true]], {
+    validate: () => (!(+$('#sg_n').value) || !$('#sg_t').value.trim() ? 'Entrez le numéro (et le titre si le cantique est inconnu).' : ''),
     onOpen: () => {
-      const hint = () => { $('#sg_h').textContent = pub ? 'Recueil de cantiques détecté : le lien sera créé.' : 'Sans le recueil (fichier sjj_F.jwpub), le titre est inséré en texte, sans lien. Ouvrez-le pour créer l’extrait.'; $('#sg_x').disabled = !pub; if (!pub) $('#sg_x').checked = false; };
-      const upd = () => { const n = +$('#sg_n').value; chosen = n ? titleOf(pub, n) : null; if (chosen) chosen.n = n; $('#sg_t').textContent = chosen ? `CANTIQUE ${n} — ${chosen.title}` : (n ? 'Cantique inconnu.' : ''); };
-      hint(); $('#sg_n').addEventListener('input', upd); $('#sg_n').focus();
-      $('#sg_open').addEventListener('click', async () => { const f = await pickFile('.jwpub'); if (!f) return; try { const p = await openPubFile(f); if (p.meta.symbol !== 'sjj') return toast('Ce fichier n’est pas le recueil de cantiques (sjj).'); pub = p; cache = null; hint(); upd(); toast('Recueil de cantiques ouvert.'); } catch (e) { toast(e.message); } });
+      $('#sg_n').focus();
+      $('#sg_n').addEventListener('input', () => { const n = +$('#sg_n').value; chosen = n ? lookup(pub, n) : null; $('#sg_t').value = chosen ? chosen.title : ''; $('#sg_h').textContent = !n ? '' : chosen ? 'Le cantique sera relié à son extrait.' : 'Cantique inconnu : le titre sera inséré sans lien.'; });
     },
   });
-  if (r !== 'ok' || !chosen) return;
-  let xt = null;
-  if (pub && $('#sg_x')?.checked !== false) { const d = chosen.doc || pub.docs.find((x) => String(x.cls) === '31' && numOf(x) === chosen.n); if (d) xt = wholeExtract(pub, d).id; }
+  if (r !== 'ok') return;
+  const n = +$('#sg_n').value || 0, title = $('#sg_t').value.trim() || chosen?.title || '';
+  const info = chosen || lookup(pub, n); let xt = null;
+  if (info) xt = songExtract(n, title, info.mepsId, pub, info.doc).id;
+  placeSong(n, title, xt);
+  toast(xt ? `Cantique ${n} inséré avec son lien.` : `Cantique ${n} inséré.`);
+}
+
+/** Cantique « en ligne » des cahiers (« Cantique 83 et prière | … ») : on ne remplace que le début de la ligne ; sinon bloc de la Tour de Garde. */
+function placeSong(n, title, xt) {
   S.editor.restoreSelection?.();
-  S.editor.insertHtmlReplacing(songHtml(chosen.n, chosen.title, xt), (el) => /^CANTIQUE/i.test((el.textContent || '').trim()) && !!el.querySelector('.pubRefs'));
-  toast(xt ? `Cantique ${chosen.n} inséré avec son extrait.` : `Cantique ${chosen.n} inséré.`);
+  const art = document.querySelector('#ed-article'); const sel = getSelection(); let el = sel.rangeCount ? sel.anchorNode : null; if (el && el.nodeType === 3) el = el.parentElement;
+  const p = el && art.contains(el) ? el.closest('p') : null;
+  if (p && !p.classList.contains('pubRefs') && /^\s*cantique\s*\d*/i.test(p.textContent) && p.closest('.bodyTxt')) {
+    const first = p.firstElementChild; const tpl = document.createElement('template'); tpl.innerHTML = mwbLink(n, xt);
+    if (first && (first.matches('a.xt') || first.tagName === 'STRONG')) first.replaceWith(tpl.content); else p.prepend(tpl.content);
+    art.dispatchEvent(new Event('input', { bubbles: true })); return;
+  }
+  const mwb = S.project.meta.publicationType === 'Meeting Workbook';
+  if (mwb) { S.editor.insertHtml(`<p>${mwbLink(n, xt)}</p>`); return; }
+  S.editor.insertHtmlReplacing(songHtml(n, title, xt), (e) => /^CANTIQUE/i.test((e.textContent || '').trim()) && !!e.querySelector('.pubRefs'));
 }

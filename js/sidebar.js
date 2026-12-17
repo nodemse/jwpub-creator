@@ -5,7 +5,7 @@ import { icon } from './icons.js';
 import { DOC_CLASSES, docClassLabel } from './catalog.js';
 import { selectDoc, newDoc, removeDocAt, flush, loadDoc, mediaUrl, addMedia, extOf, nextImageName, docTitle } from './project.js';
 import { editExtract } from './links.js';
-import { profileOf } from './profiles.js';
+import { profileOf, boxHtml } from './profiles.js';
 
 const pane = (t) => $(`#side .tabpane[data-tab="${t}"]`);
 export function showTab(t) {
@@ -25,6 +25,18 @@ export function renderDocs() {
     r.innerHTML = `<span class="n">${i + 1}</span><span class="t"><b>${esc(d.title || '(sans titre)')}</b><small>${esc(docClassLabel(d.kind))}${inMenu(d) ? '' : ' · hors menu'}</small></span>
       <span class="acts"><button class="mini" data-a="up" title="Monter">${icon('up', 15)}</button><button class="mini" data-a="down" title="Descendre">${icon('down', 15)}</button><button class="mini" data-a="dup" title="Dupliquer">${icon('copy', 15)}</button><button class="mini" data-a="del" title="Supprimer">${icon('trash', 15)}</button></span>`;
     r.addEventListener('click', (e) => { const a = e.target.closest('button')?.dataset.a; a ? docAction(a, i) : (selectDoc(i), document.body.classList.remove('side-open')); });
+    // glisser-déposer : réordonner les documents, ou déposer un document dans l'arbre du menu
+    r.draggable = true; r.title = 'Glissez pour réordonner, ou déposez dans l’onglet Menu';
+    r.addEventListener('dragstart', (e) => { S.dragDocId = d.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('application/x-jw-docrow', String(i)); e.dataTransfer.setData('text/plain', d.title || ''); r.classList.add('blk-dragging'); });
+    r.addEventListener('dragend', () => { S.dragDocId = null; r.classList.remove('blk-dragging'); $$('.row', ul).forEach((x) => x.classList.remove('drop-before', 'drop-after')); });
+    r.addEventListener('dragover', (e) => { if (!S.dragDocId) return; e.preventDefault(); const b = r.getBoundingClientRect(); const before = e.clientY < b.top + b.height / 2; r.classList.toggle('drop-before', before); r.classList.toggle('drop-after', !before); });
+    r.addEventListener('dragleave', () => r.classList.remove('drop-before', 'drop-after'));
+    r.addEventListener('drop', (e) => {
+      if (!S.dragDocId) return; e.preventDefault(); const before = r.classList.contains('drop-before'); r.classList.remove('drop-before', 'drop-after'); flush();
+      const docs = S.project.docs; const from = docs.findIndex((x) => x.id === S.dragDocId); if (from < 0 || from === i) return; const cur = docs[S.index];
+      const [m] = docs.splice(from, 1); let to = docs.indexOf(d); if (!before) to++; docs.splice(to, 0, m); S.index = Math.max(0, docs.indexOf(cur));
+      emit('doc'); emit('menu'); changed('docs');
+    });
     ul.append(r);
   });
   $('#addDoc', p).addEventListener('click', addDocDialog);
@@ -83,6 +95,7 @@ export function renderMenu() {
     r.addEventListener('dragstart', (e) => { dragId = n.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', n.id); });
     r.addEventListener('dragend', () => { dragId = null; r.draggable = false; $$('.tree-row', tree).forEach((x) => x.classList.remove('drop-in', 'drop-before', 'drop-after')); });
     r.addEventListener('dragover', (e) => {
+      if (S.dragDocId) { e.preventDefault(); const b = r.getBoundingClientRect(), y = (e.clientY - b.top) / b.height; r.classList.remove('drop-in', 'drop-before', 'drop-after'); r.classList.add(n.children && y > .25 && y < .75 ? 'drop-in' : y < .5 ? 'drop-before' : 'drop-after'); return; }
       if (!dragId || dragId === n.id) return; e.preventDefault();
       const b = r.getBoundingClientRect(), y = (e.clientY - b.top) / b.height; const canIn = !!n.children;
       r.classList.remove('drop-in', 'drop-before', 'drop-after');
@@ -90,7 +103,14 @@ export function renderMenu() {
     });
     r.addEventListener('dragleave', () => r.classList.remove('drop-in', 'drop-before', 'drop-after'));
     r.addEventListener('drop', (e) => {
-      e.preventDefault(); if (!dragId || dragId === n.id) return;
+      e.preventDefault();
+      if (S.dragDocId) { // un document de l'onglet Docs déposé dans le menu
+        const dd = S.project.docs.find((x) => x.id === S.dragDocId); const w = r.classList.contains('drop-in') ? 'in' : r.classList.contains('drop-before') ? 'before' : 'after'; S.dragDocId = null; if (!dd) return;
+        const node = { id: uid(), title: dd.tocTitle || dd.title, docId: dd.id }; const f = findNode(n.id); if (!f) return;
+        if (w === 'in' && n.children) n.children.push(node); else f.list.splice(f.i + (w === 'after' ? 1 : 0), 0, node);
+        return menuChanged();
+      }
+      if (!dragId || dragId === n.id) return;
       const where = r.classList.contains('drop-in') ? 'in' : r.classList.contains('drop-before') ? 'before' : 'after';
       moveNode(dragId, n.id, where);
     });
@@ -264,10 +284,30 @@ export function renderStruct() {
   info.innerHTML = `<b>${esc(m.symbol)}</b> · ${m.year}${m.issueTagNumber ? ' · édition ' + String(m.issueTagNumber).slice(0, 6) : ''} · ${S.project.docs.length} document(s)<br>Catégorie : ${esc(m.publicationType)} (${esc(m.categorySymbol)})`; body.append(info);
   if (prof.struct) prof.struct(body, { $, toast });
 }
+// ------------------------------------------------------------------------------------------------ BLOCS (palette à glisser)
+const GENERIC_BLOCKS = [
+  ['Paragraphe', '<p>Nouveau paragraphe.</p>'], ['Intertitre', '<h2><strong>Intertitre</strong></h2>'], ['Sous-titre', '<h3><strong>Sous-titre</strong></h3>'],
+  ['Liste à puces', '<ul><li><p>Premier élément</p></li><li><p>Deuxième élément</p></li></ul>'], ['Encadré', boxHtml('TITRE DE L’ENCADRÉ')],
+  ['Question', '<p class="qu"><strong>1.</strong> Question ?</p>'], ['Filet de séparation', '<hr class="du-width--oneQuarter du-borderColor--coolGray-300 du-borderWidth--2 du-margin-top--0 du-margin-bottom--8">'],
+];
+export function renderBlocks() {
+  const p = pane('blocks'); if (!S.project) return; const prof = profileOf(S.project.meta);
+  const items = [...(prof.insert || []).map((it) => ({ label: it.label, html: it.html, run: it.run, icon: it.icon })), ];
+  const row = (it) => { const r = document.createElement('div'); r.className = 'blk-row'; r.draggable = true; r.innerHTML = `<span class="gr">⠿</span><span>${esc(it.label)}</span>`;
+    r.addEventListener('dragstart', (e) => { S.dragBlock = it; e.dataTransfer.effectAllowed = 'copy'; e.dataTransfer.setData('application/x-jw-block', '1'); e.dataTransfer.setData('text/plain', it.label); });
+    r.addEventListener('dragend', () => { setTimeout(() => { S.dragBlock = null; }, 50); });
+    r.addEventListener('click', () => { if (it.run) return it.run(); const html = typeof it.html === 'function' ? it.html() : it.html; S.editor.insertHtml(html); });
+    return r; };
+  p.innerHTML = `<div class="pane-head"><h3>Blocs</h3></div><div class="note" style="margin:8px">Glissez un bloc dans le document (un trait bleu montre l’endroit), ou cliquez pour l’insérer sous le curseur. Dans le texte, la poignée <b>⠿</b> à gauche d’un bloc le déplace.</div><div class="pane-body" id="blkBody"></div>`;
+  const body = $('#blkBody', p);
+  const sec = (t, list) => { const h = document.createElement('div'); h.className = 'blk-h'; h.textContent = t; body.append(h); list.forEach((it) => body.append(row(it))); };
+  if (items.length) sec(`${prof.label} — éléments spécifiques`, items);
+  sec('Blocs généraux', GENERIC_BLOCKS.map(([label, html]) => ({ label, html })));
+}
 export function initSidebar() {
   initResize();
   $$('#rail button').forEach((b) => b.addEventListener('click', async () => { if (b.dataset.tab === 'catalog') { const { openCatalog } = await import('./library.js'); return openCatalog(); } showTab(b.dataset.tab); }));
-  const all = () => { renderDocs(); renderMenu(); renderMedia(); renderExtracts(); renderSearch(); renderStruct(); };
+  const all = () => { renderDocs(); renderBlocks(); renderMenu(); renderMedia(); renderExtracts(); renderSearch(); renderStruct(); };
   on('project', all); on('doc', () => { renderDocs(); }); on('menu', renderMenu); on('media', renderMedia); on('selection', () => { if (pane('media').classList.contains('active')) renderMedia(); });
   on('extracts', renderExtracts); on('medialinks', renderMedia);
   on('changed', (w) => { if (w === 'docmeta') renderDocs(); });

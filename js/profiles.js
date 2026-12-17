@@ -39,25 +39,55 @@ const SEC = {
   sheep: { icon: 'dc-icon--sheep', bg: 'red-600', fg: 'maroon-600', mv: '12', title: 'VIE CHRÉTIENNE' },
 };
 export const mwbSection = (k) => { const s = SEC[k]; return `<div class="du-fontSize--basePlus2 ${s.icon} dc-icon-layout--top dc-icon-bgColor--${s.bg} dc-icon-color--white dc-icon-margin-inlineEnd--8 dc-icon-padding--5 dc-icon-size--baseMinus1 du-margin-vertical--${s.mv}"><h2 class="du-fontSize--base du-color--${s.fg} du-margin-vertical--0"><strong>${s.title}</strong></h2></div>`; };
-export const mwbPart = (k, n, title, min, text) => `<h3 class="du-fontSize--base du-color--${SEC[k].fg} du-margin-top--8 du-margin-bottom--0"><strong>${n}. ${e(title)}</strong></h3>\n<div class="du-margin-inlineStart--5 du-margin-inlineStart-desktopOnly--6 du-margin-top--1 du-margin-children-vertical--0"><p>(${min} min) ${e(text)}</p></div>`;
+const MW = 'du-margin-inlineStart--5 du-margin-inlineStart-desktopOnly--6';
+const mwH3 = (k, n, title) => `<h3 class="du-fontSize--base du-color--${SEC[k].fg} du-margin-top--8 du-margin-bottom--0"><strong>${n}. ${e(title)}</strong></h3>`;
+/** Partie courte « (4 min) texte » (ministère, lecture de la Bible…). */
+export const mwbPart = (k, n, title, min, text) => `${mwH3(k, n, title)}\n<div class="${MW} du-margin-top--1 du-margin-children-vertical--0"><p>(${min} min) ${e(text)}</p></div>`;
+/** Partie avec durée à part puis plusieurs paragraphes (discours, besoins de l'assemblée…). */
+export const mwbBlock = (k, n, title, min, paras = [], meditation = false) => `${mwH3(k, n, title)}\n<div class="${MW}"><div class="du-margin-top--1 du-margin-children-vertical--0"><p>(${min} min)</p></div>\n${paras.map((t) => `<p>${t}</p>`).join('\n')}${meditation ? `\n<p><span class="du-color--${SEC[k].fg}"><strong>SUJET DE MÉDITATION :</strong></span> Question à méditer.</p>` : ''}</div>`;
+/** Liste de questions avec zones de réponse (« Perles spirituelles », « Que diriez-vous ? »). Les champs « Ta réponse » sont ajoutés à la génération. */
+export const mwbQuestions = (qs) => `<ul class="du-listStyleType--none du-padding-inlineStart--0">\n${qs.map((q, i) => `<li${i ? ' class="du-margin-top--8"' : ''}><p>${q}</p></li>`).join('\n')}\n</ul>`;
+export const mwbPearls = (k, n) => `${mwH3(k, n, 'Perles spirituelles')}\n<div class="${MW}"><div class="du-margin-top--1 du-margin-children-vertical--0"><p>(10 min)</p></div>\n${mwbQuestions(['Texte biblique : Question sur le passage ?', 'Quelles perles spirituelles avez-vous tirées de la lecture de la Bible de cette semaine ?'])}</div>`;
+export const mwbDiscuss = (k, n) => `${mwH3(k, n, 'Que diriez-vous ?')}\n<div class="${MW}"><div class="du-margin-top--1 du-margin-children-vertical--0"><p>(5 min). Discussion. TÉMOIGNAGE INFORMEL. Montrer l’illustration, puis demander à l’assistance :</p></div>\n${mwbQuestions(['Première question ?', 'Deuxième question ?'])}</div>`;
+export const mwbOpening = () => `<p><strong>Cantique 0</strong> <strong>et prière | Paroles d’introduction</strong> (1 min)</p>`;
+export const mwbClosing = () => `<h3 class="du-fontSize--base du-margin-top--8"><strong>Paroles de conclusion</strong> <span class="du-fontWeight--normal">(3 min)</span></h3>\n<p><strong>Cantique 0</strong> <strong>et prière</strong></p>`;
 export const mwbWeek = (label, reading) => `<header>\n<h1 class="dc-bleedToArticleEdge dc-paddingToContentEdge du-bgColor--bgSecondary du-fontSize--basePlus2 du-padding-vertical--2"><strong>${e(label.toUpperCase())}</strong></h1>\n<h2 class="du-fontSize--base du-margin-top--2 du-margin-top-desktopOnly--4"><strong>${e(reading.toUpperCase())}</strong></h2>\n</header>
 <div class="bodyTxt">
-<p><strong>Cantique 0 et prière | Paroles d’introduction</strong> (1 min)</p>
+${mwbOpening()}
 ${mwbSection('gem')}
-${mwbPart('gem', 1, 'Titre du discours', 10, 'Idée principale du discours.')}
-${mwbPart('gem', 2, 'Perles spirituelles', 10, 'Perles spirituelles de la lecture de la semaine.')}
+${mwbBlock('gem', 1, 'Titre du discours', 10, ['Idée principale du discours.'], true)}
+${mwbPearls('gem', 2)}
 ${mwbPart('gem', 3, 'Lecture de la Bible', 4, 'Passage biblique.')}
 ${mwbSection('wheat')}
-${mwbPart('wheat', 4, 'Engage la conversation', 3, 'Démonstration.')}
-${mwbPart('wheat', 5, 'Entretiens l’intérêt', 4, 'Démonstration.')}
-${mwbPart('wheat', 6, 'Fais des disciples', 5, 'Démonstration ou discours.')}
+${mwbPart('wheat', 4, 'Engage la conversation', 3, 'DE MAISON EN MAISON. Démonstration.')}
+${mwbPart('wheat', 5, 'Entretiens l’intérêt', 4, 'TÉMOIGNAGE INFORMEL. Démonstration.')}
+${mwbDiscuss('wheat', 6)}
 ${mwbSection('sheep')}
 <p><strong>Cantique 0</strong></p>
-${mwbPart('sheep', 7, 'Besoins locaux', 15, 'Discussion avec l’auditoire.')}
-${mwbPart('sheep', 8, 'Étude biblique de l’assemblée', 30, 'Livre, chapitre, paragraphes.')}
-<h3 class="du-fontSize--base du-margin-top--8"><strong>Paroles de conclusion</strong> <span class="du-fontWeight--normal">(3 min)</span></h3>
-<p><strong>Cantique 0 et prière</strong></p>
+${mwbBlock('sheep', 7, 'Besoins de l’assemblée', 15)}
+${mwbPart('sheep', 8, 'Étude biblique de l’assemblée', 30, 'Livre, paragraphes.')}
+${mwbClosing()}
 </div>`;
+/** Numéro de la prochaine partie du cahier (compte les titres « N. … » du document ouvert). */
+const nextPart = () => { const h = S.editor?.getHtml?.() || ''; return (h.match(/<h3[^>]*><strong>\d+\./g) || []).length + 1; };
+const mwbItems = () => [
+  { icon: 'list', label: 'Cantique (titre automatique)…', run: () => import('./songs.js').then((m) => m.pickSong()) },
+  iconify('Cantique et prière d’introduction', mwbOpening(), 'list'),
+  iconify('Joyaux — section', mwbSection('gem'), 'gem'), { icon: 'plus', label: 'Joyaux — discours (sujet de méditation)', html: () => mwbBlock('gem', nextPart(), 'Titre du discours', 10, ['Idée principale du discours.'], true) },
+  { icon: 'plus', label: 'Joyaux — perles spirituelles (champs de réponse)', html: () => mwbPearls('gem', nextPart()) }, { icon: 'plus', label: 'Joyaux — lecture de la Bible', html: () => mwbPart('gem', nextPart(), 'Lecture de la Bible', 4, 'Passage biblique.') },
+  iconify('Applique-toi — section', mwbSection('wheat'), 'wheat'),
+  { icon: 'plus', label: 'Ministère — Engage la conversation (3 min)', html: () => mwbPart('wheat', nextPart(), 'Engage la conversation', 3, 'DE MAISON EN MAISON. Démonstration.') },
+  { icon: 'plus', label: 'Ministère — Entretiens l’intérêt (4 min)', html: () => mwbPart('wheat', nextPart(), 'Entretiens l’intérêt', 4, 'TÉMOIGNAGE INFORMEL. Démonstration.') },
+  { icon: 'plus', label: 'Ministère — Fais des disciples (5 min)', html: () => mwbPart('wheat', nextPart(), 'Fais des disciples', 5, 'DANS LE MINISTÈRE. Démonstration.') },
+  { icon: 'plus', label: 'Ministère — Explique tes croyances (5 min)', html: () => mwbPart('wheat', nextPart(), 'Explique tes croyances', 5, 'Démonstration ou discours.') },
+  { icon: 'plus', label: 'Ministère — Discours (5 min)', html: () => mwbPart('wheat', nextPart(), 'Discours', 5, 'Discours.') },
+  { icon: 'plus', label: 'Ministère — Que diriez-vous ? (discussion)', html: () => mwbDiscuss('wheat', nextPart()) },
+  iconify('Vie chrétienne — section', mwbSection('sheep'), 'sheep'),
+  { icon: 'plus', label: 'Vie chrétienne — partie (15 min)', html: () => mwbBlock('sheep', nextPart(), 'Titre de la partie', 15, ['Discussion avec l’assistance.']) },
+  { icon: 'plus', label: 'Vie chrétienne — Besoins de l’assemblée (15 min)', html: () => mwbBlock('sheep', nextPart(), 'Besoins de l’assemblée', 15) },
+  { icon: 'plus', label: 'Vie chrétienne — Étude biblique de l’assemblée (30 min)', html: () => mwbPart('sheep', nextPart(), 'Étude biblique de l’assemblée', 30, 'Livre, paragraphes.') },
+  iconify('Paroles de conclusion + cantique', mwbClosing(), 'list'),
+];
 
 // ------------------------------------------------------------------------------------------------ gabarits : Tour de Garde
 /** Les 4 couleurs d'article de La Tour de Garde (relevées dans les numéros officiels). */
@@ -188,9 +218,7 @@ export const PROFILES = [
       const ds = weeks.map(([a, b]) => { const l = weekLabel(a, b, loc); return doc(l, '106', mwbWeek(l, 'Lecture biblique de la semaine'), { tocTitle: l }); });
       return { docs: [cover, ...ds], menu: [{ id: uid(), title: meta.shortTitle, children: [item('Couverture', cover), ...ds.map((d) => item(d.title, d))] }] };
     },
-    insert: [{ icon: 'gem', label: 'Section « Joyaux de la Parole de Dieu »', html: mwbSection('gem') }, { icon: 'wheat', label: 'Section « Applique-toi au ministère »', html: mwbSection('wheat') }, { icon: 'sheep', label: 'Section « Vie chrétienne »', html: mwbSection('sheep') },
-      iconify('Partie « Joyaux » (n°, titre, durée)', mwbPart('gem', 1, 'Titre', 10, 'Texte.'), 'plus'), iconify('Partie « Ministère »', mwbPart('wheat', 4, 'Titre', 4, 'Démonstration.'), 'plus'), iconify('Partie « Vie chrétienne »', mwbPart('sheep', 7, 'Titre', 15, 'Discussion.'), 'plus'),
-      iconify('Cantique et prière', '<p><strong>Cantique 0 et prière</strong></p>', 'list')],
+    insert: mwbItems(),
     actions: [{ label: 'Ajouter une semaine', run: () => addDocOfKind('106', 'Semaine', mwbWeek('JJ-JJ MOIS', 'LECTURE BIBLIQUE')) }, { label: 'Générer les semaines de la période', run: genWeeks }],
   },
   {
@@ -221,8 +249,8 @@ export const PROFILES = [
 export const profileById = (id) => PROFILES.find((p) => p.id === id);
 export const profileOf = (meta) => profileById(meta?.profile) || PROFILES.find((p) => p.meta.publicationType === meta?.publicationType) || PROFILES[0];
 
-function boxHtml(title) { return `<div class="boxSupplement du-bgColor--warmGray-50 du-borderStyle-top--solid du-borderWidth--10 du-borderColor--coral-500"><aside><div class="boxTtl dc-ttClassStyle--unset du-borderStyle-top--solid du-borderColor--coral-500 du-borderWidth--2 du-margin-top--6 du-margin-children-vertical--6"><h2><strong>${e(title)}</strong></h2></div><div class="boxContent du-padding-top--0"><p>Texte de l’encadré.</p></div></aside></div>`; }
-function chapterHtml(ctx, title) { return `<header>\n<p class="contextTtl"><strong>${e(ctx)}</strong></p>\n<h1><strong>${e(title)}</strong></h1>\n</header>\n<div class="bodyTxt">\n<p><span class="parNum"></span>Écrivez votre texte ici.</p>\n</div>`; }
+export function boxHtml(title) { return `<div class="boxSupplement du-bgColor--warmGray-50 du-borderStyle-top--solid du-borderWidth--10 du-borderColor--coral-500"><aside><div class="boxTtl dc-ttClassStyle--unset du-borderStyle-top--solid du-borderColor--coral-500 du-borderWidth--2 du-margin-top--6 du-margin-children-vertical--6"><h2><strong>${e(title)}</strong></h2></div><div class="boxContent du-padding-top--0"><p>Texte de l’encadré.</p></div></aside></div>`; }
+function chapterHtml(ctx, title) { return `<header>\n${ctx ? `<p class="contextTtl"><strong>${e(ctx)}</strong></p>\n` : ''}<h1><strong>${e(title)}</strong></h1>\n</header>\n<div class="bodyTxt">\n<p><span class="parNum"></span>Écrivez votre texte ici.</p>\n</div>`; }
 
 /** Prochain numéro de verset du document courant. */
 function nextVerseHtml() {
@@ -286,6 +314,45 @@ async function bibleStruct(pane, helpers) {
 const $$all = (p) => [...p.querySelectorAll('#bgrid button')];
 
 // ------------------------------------------------------------------------------------------------ création d'un projet depuis un profil
+
+// ------------------------------------------------------------------------------------------------ autres types de publications (toutes les catégories du catalogue)
+const songHtmlDoc = (n, t) => `<header>\n<p class="contextTtl"><strong>CANTIQUE ${n}</strong></p>\n<h1><strong>${e(t)}</strong></h1>\n</header>\n<p class="themeScrp">(<a class="b" href="jwpub://b/NWTR/66:4:11-66:4:11">Révélation 4:11</a>)</p>\n<div class="bodyTxt">\n<ol class="source"><li>\n<p class="sl"><span class="txtSrcBullet">1.</span> Première ligne du couplet,</p>\n<p class="sz">Deuxième ligne.</p>\n<p class="sp">Troisième ligne,</p>\n<p class="sz">Quatrième ligne.</p>\n</li></ol>\n</div>`;
+/** Profil générique : couverture, éventuellement page de titre, puis des documents de départ. */
+function simple(id, em, label, desc, group, meta, o = {}) {
+  const docs = o.docs || [['Premier document', '11', (t) => chapterHtml('', t)]];
+  return {
+    id, em, label, desc, group, meta: { title: meta.title || label, ...meta }, fields: o.fields || [],
+    skeleton(m) {
+      const cover = doc('Couverture', '39', `<header>\n<h1 class="coverTtl"><strong>${e(m.title.toUpperCase())}</strong></h1>\n</header>`);
+      const first = [cover]; if (o.titlePage !== false) first.push(doc('Page de titre', '18', `<header>\n<p class="contextTtl"><strong>Page de titre</strong></p>\n<h1><strong>${e(m.title)}</strong></h1>\n</header>\n<div class="bodyTxt">\n<p class="si">Page des éditeurs.</p>\n</div>`));
+      const rest = docs.map(([t, k, f, x], i) => doc(t, k, f(t, i + 1), x || {}));
+      const all = [...first, ...rest];
+      return { docs: all, menu: [{ id: uid(), title: m.shortTitle || m.title, children: all.map((d) => item(d.title, d)) }] };
+    },
+    insert: o.insert || [], actions: o.actions || [{ label: 'Ajouter un document', run: () => addDocOfKind('11', 'Nouveau document') }],
+  };
+}
+const catOf = (type, sym) => ({ publicationType: type, categorySymbol: sym });
+PROFILES.push(
+  simple('glossary', '📚', 'Glossaire / lexique', 'Définitions classées (catégorie Livre › Glossaire).', 'Livres et brochures', { ...catOf('Glossary', 'gloss'), fileSymbol: 'gloss', symbolBase: 'lex', title: 'Lexique' }, { docs: [['Introduction', '11', (t) => chapterHtml('', t)], ['A', '11', (t) => chapterHtml('LETTRE A', 'A')], ['B', '11', (t) => chapterHtml('LETTRE B', 'B')]] }),
+  simple('songbook', '🎵', 'Recueil de cantiques', 'Un cantique = un document (couplets et refrain), comme « Chantons joyeusement ».', 'Livres et brochures', { ...catOf('Book', 'bk'), symbolBase: 'cant', title: 'Recueil de cantiques' }, { docs: [['Cantique 1', '31', (t, i) => songHtmlDoc(i, 'Titre du cantique')], ['Cantique 2', '31', (t, i) => songHtmlDoc(i, 'Titre du cantique')]], actions: [{ label: 'Ajouter un cantique', run: () => addDocOfKind('31', 'Nouveau cantique', songHtmlDoc(0, 'Titre du cantique')) }] }),
+  simple('booklet', '📙', 'Livret', 'Petite publication (catégorie Brochure › Livret).', 'Livres et brochures', { ...catOf('Booklet', 'brch'), symbolBase: 'lv', title: 'Mon livret' }, { docs: [['Partie 1', '11', (t) => chapterHtml('PARTIE 1', 'Titre')]] }),
+  simple('dailytext', '🌅', 'Texte du jour (« Examinons les Écritures »)', 'Un document par mois ou par semaine.', 'Périodiques', { ...catOf('Brochure', 'brch'), symbolBase: 'es', title: 'Examinons les Écritures chaque jour' }, { docs: [['Janvier', '11', (t) => chapterHtml('', t.toUpperCase())], ['Février', '11', (t) => chapterHtml('', t.toUpperCase())]] }),
+  simple('km', '📆', 'Ministère du Royaume', 'Ancien bulletin mensuel de la congrégation.', 'Périodiques', { ...catOf('Kingdom Ministry', 'km'), symbolBase: 'km', title: 'Notre ministère du Royaume', fileSymbol: 'km' }, { docs: [['Article 1', '11', (t) => chapterHtml('', t)]] }),
+  simple('program', '🗓️', 'Programme (assemblée…)', 'Programme du matin et de l’après-midi.', 'Programmes et documents', { ...catOf('Program', 'pgm'), symbolBase: 'pgm', title: 'Programme de l’assemblée' }, { titlePage: false, docs: [['Programme du matin', '11', (t) => chapterHtml('SAMEDI', t)], ['Programme de l’après-midi', '11', (t) => chapterHtml('SAMEDI', t)]] }),
+  simple('index', '🔎', 'Index', 'Entrées alphabétiques renvoyant à des publications.', 'Programmes et documents', { ...catOf('Index', 'dx'), symbolBase: 'dx', title: 'Index des publications' }, { docs: [['A', '11', (t) => chapterHtml('', t)]] }),
+  simple('manual', '📋', 'Manuel / directives', 'Instructions, procédures (catégorie Manuel).', 'Programmes et documents', { ...catOf('Manual/Guidelines', 'manual'), symbolBase: 'S-', title: 'Instructions' }, { docs: [['Introduction', '11', (t) => chapterHtml('', t)]] }),
+  simple('packet', '🗂️', 'Dossier d’information', 'Plusieurs documents regroupés.', 'Programmes et documents', { ...catOf('Information Packet', 'manual'), symbolBase: 'dos', title: 'Dossier d’information' }, { docs: [['Document 1', '11', (t) => chapterHtml('', t)]] }),
+  simple('form', '📝', 'Formulaire', 'Document court à remplir.', 'Programmes et documents', { ...catOf('Form', 'fm'), symbolBase: 'S-', title: 'Formulaire' }, { titlePage: false, docs: [['Formulaire', '11', (t) => chapterHtml('', t)]] }),
+  simple('letter', '✉️', 'Lettre', 'Lettre aux congrégations.', 'Programmes et documents', { ...catOf('Letter', 'lt'), symbolBase: 'lt', title: 'Lettre' }, { titlePage: false, docs: [['Lettre', '11', (t) => chapterHtml('', t)]] }),
+  simple('talk', '🎤', 'Plan de discours', 'Plan avec idées principales et textes.', 'Programmes et documents', { ...catOf('Talk', 'talk'), symbolBase: 'S-', title: 'Plan de discours' }, { titlePage: false, docs: [['Plan', '11', (t) => chapterHtml('DISCOURS', t)]] }),
+  simple('web', '🌐', 'Article web', 'Un article indépendant.', 'Programmes et documents', { ...catOf('Web', 'web'), symbolBase: 'art', title: 'Article' }, { titlePage: false, docs: [['Article', '11', (t) => chapterHtml('', t)]] }),
+);
+// regroupement dans la fenêtre « Nouvelle publication »
+const GROUPS = { book: 'Livres et brochures', brochure: 'Livres et brochures', tract: 'Livres et brochures', bible: 'Livres et brochures', watchtower: 'Périodiques', awake: 'Périodiques', mwb: 'Périodiques' };
+PROFILES.forEach((p) => { p.group = p.group || GROUPS[p.id] || 'Autres'; });
+export const PROFILE_GROUPS = ['Livres et brochures', 'Périodiques', 'Programmes et documents', 'Autres'];
+
 export function buildFromProfile(profile, meta, o = {}) {
   if (profile.finalize) meta = profile.finalize(meta, o);
   const sk = profile.skeleton(meta, o);

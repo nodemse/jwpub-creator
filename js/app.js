@@ -1,4 +1,4 @@
-import { PROFILES, profileOf, buildFromProfile, wtColorOf, wtRecolor } from './profiles.js';
+import { PROFILES, PROFILE_GROUPS, profileOf, buildFromProfile, wtColorOf, wtRecolor } from './profiles.js';
 import { buildJwpub } from './builder.js';
 import { BibleRefParser, parserForLanguage } from './bible.js';
 import { autoLinkOnly } from './processor.js';
@@ -43,6 +43,8 @@ S.editor = createEditor({
     onSelectImage(name) { if ((S.sel.image || null) !== (name || null)) { S.sel.image = name || null; if (name) S.sel.link = null; emit('selection'); } },
     onSelectLink(info) { if (!sameLink(S.sel.link, info)) { S.sel.link = info; emit('selection'); } },
     openLink: (type, ctx) => openLink(type, ctx),
+    renumberParts: () => String(S.project?.docs[S.index]?.kind) === '106',
+    takeDragBlock: () => { const b = S.dragBlock; S.dragBlock = null; return b; },
     insertItems: () => { const items = S.project ? profileOf(S.project.meta).insert || [] : []; const d = S.project?.docs[S.index]; if (!d || String(d.kind) !== '40') return items; const c = wtColorOf(S.editor?.getHtml?.() || d.html); return items.map((i) => (i.html ? { ...i, html: wtRecolor(i.html, c) } : i)); },
     openFind: () => toggleFind(true),
   },
@@ -103,7 +105,7 @@ async function newProjectDialog() {
       ${f.includes('bibleVersion') ? select('Version pour les citations', 'n_bv', [['NWTR', 'Traduction du monde nouveau (révisée)'], ['NWT', 'Traduction du monde nouveau (1984)']], 'NWTR') : ''}
       <label class="fld"><span>Langue</span><select id="n_lang">${popularLangs.map((id) => langs.find((l) => l.id === id)).filter(Boolean).map(opt).join('')}<option disabled>──────────</option>${langs.map(opt).join('')}</select></label>`;
   };
-  const r = await dialog(`<h3>Nouvelle publication</h3><div class="profile-grid" id="n_prof">${PROFILES.map((p) => `<div class="pcard ${p === prof ? 'sel' : ''}" data-p="${p.id}"><div class="em">${p.em}</div><b>${esc(p.label)}</b><small>${esc(p.desc)}</small></div>`).join('')}</div><div id="n_fields">${fieldsHtml()}</div>
+  const r = await dialog(`<h3>Nouvelle publication</h3><div id="n_prof" class="profile-groups">${PROFILE_GROUPS.map((g) => { const ps = PROFILES.filter((q) => q.group === g); return ps.length ? `<div class="pg-title">${esc(g)}</div><div class="profile-grid">${ps.map((p) => `<div class="pcard ${p === prof ? 'sel' : ''}" data-p="${p.id}"><div class="em">${p.em}</div><b>${esc(p.label)}</b><small>${esc(p.desc)}</small></div>`).join('')}</div>` : ''; }).join('')}</div><div id="n_fields">${fieldsHtml()}</div>
     <p class="hint">Le type choisit la structure de départ, les blocs « Insérer » et l’onglet « Structure ». Tout reste modifiable ensuite.</p>`, undefined, {
     wide: true,
     onOpen: (d) => {

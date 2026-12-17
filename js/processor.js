@@ -125,6 +125,7 @@ export function processDocument(rawHtml, ctx, docTitle = '') {
   const mkGen = () => { const d = document.createElement('div'); d.className = 'gen-field'; d.innerHTML = '\n<label class="dc-screenReaderText">Ta réponse</label>\n<textarea class="du-color--textSubdued du-fontSize--baseMinus1"></textarea>\n'; return d; };
   const needsGen = (el) => !(el.nextElementSibling && el.nextElementSibling.classList.contains('gen-field'));
   frag.querySelectorAll('p.qu').forEach((q) => { if (needsGen(q)) q.after(document.createTextNode('\n'), mkGen()); });
+  frag.querySelectorAll('ul.du-listStyleType--none li > p').forEach((q) => { if (needsGen(q)) q.after(document.createTextNode('\n'), mkGen()); });
   frag.querySelectorAll('.blockTeach li > p').forEach((q) => { if (needsGen(q)) q.after(document.createTextNode('\n'), mkGen()); });
 
   // -- identifiants de paragraphes (p1, p2…) dans l'ordre du document
