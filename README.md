@@ -46,3 +46,10 @@ Format décrit dans [JWPUB_FORMAT.md](JWPUB_FORMAT.md). Bibliothèques : fflate,
 - **Glisser-déposer** : passage (bouton « Glisser dans le document » ou paragraphes en surbrillance), extraits et vidéos/audios du panneau latéral, images — directement dans le texte.
 - **Styles par publication** (`js/styles.js`) : le menu « Style… » propose un jeu adapté au type (livre, brochure, tract, Tour de Garde, Réveillez-vous !, cahier Vie et ministère, Bible) + variantes colorées, avec les classes des vraies publications.
 - **Bible** : un document par livre (Type 2) + `BibleChapter` / `BibleVerse` / `BibleChapterParagraph`, comme `nwtsty`.
+
+## Interlinéaire (page `interlinear.html`)
+
+Fabrique `nwtstyi_F.jwpub` (Bible d’étude TMN + ligne interlinéaire française sous chaque verset traduit, chaque mot renvoyant à un extrait du dictionnaire de Strong) et `Str_F.jwpub` (dictionnaire de Strong en français) à partir de `nwtsty_F.jwpub`, de l’interlinéaire KJV avec Strong et de `Str_E.jwpub`.
+
+- Traductions : `i18n/fr/strong.json` (définitions) et `i18n/fr/glosses_<n° de livre>.json` (mots français alignés groupe par groupe sur la KJV) ; la liste des livres est dans `i18n/fr/index.json`.
+- En ligne de commande : `node tools/build_interlinear.mjs nwtsty_F.jwpub KJS.jwpub Str_E.jwpub sortie/`.

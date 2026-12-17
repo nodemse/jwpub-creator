@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Interlinéaire — JWPUB Creator</title>
+<link rel="stylesheet" href="css/app.css">
+<style>
+  body { overflow: auto; }
+  main { max-width: 860px; width: 100%; margin: 0 auto; padding: 18px 16px 60px; }
+  h1 { font-size: 22px; margin: 6px 0 4px; } h2 { font-size: 16px; margin: 22px 0 8px; }
+  p.lead { color: var(--fg-2); margin: 0 0 14px; }
+  .src { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; align-items: center; padding: 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--bg-2); margin-bottom: 10px; }
+  .src b { display: block; } .src small { color: var(--fg-2); }
+  .src.ok { border-color: var(--ok); } .src .st { font-size: 12px; color: var(--fg-2); grid-column: 1 / -1; }
+  .src.ok .st { color: var(--ok); }
+  .src a { color: var(--accent); }
+  #log { margin-top: 12px; background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--r); padding: 10px; font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; max-height: 260px; overflow: auto; white-space: pre-wrap; }
+  #log .err { color: var(--danger); } #log .warn { color: #b57a00; }
+  .res { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+  .res a.btn { text-decoration: none; }
+  table.cov { border-collapse: collapse; width: 100%; font-size: 13px; }
+  table.cov td, table.cov th { padding: 5px 8px; border-bottom: 1px solid var(--line); text-align: left; }
+  .bar { height: 8px; background: var(--bg-3); border-radius: 4px; overflow: hidden; } .bar i { display: block; height: 100%; background: var(--accent); }
+  .note { font-size: 13px; color: var(--fg-2); }
+</style>
+</head>
+<body>
+<header id="topbar"><a class="brand" href="./" style="text-decoration:none;color:inherit"><span class="logo">J</span><b>JWPUB Creator</b></a><span class="spacer"></span><a class="btn" href="./">← Éditeur</a></header>
+<main>
+  <h1>Bible interlinéaire en français</h1>
+  <p class="lead">Fabrique <b>nwtstyi</b> (La Bible. Traduction du monde nouveau, édition d’étude et interlinéaire) et le <b>dictionnaire de Strong en français</b> à partir de tes trois fichiers. Rien n’est envoyé sur internet : tout se passe dans ton navigateur.</p>
+
+  <div class="src" id="s_nwt"><div><b>1. Bible d’étude TMN — nwtsty_F.jwpub</b><small>Le support principal. <a href="https://cfp2.jw-cdn.org/a/f7c2b8/10/o/nwtsty_F.jwpub" target="_blank" rel="noopener">Télécharger</a></small></div><button class="btn" data-pick="nwt">Choisir…</button><div class="st">Aucun fichier.</div></div>
+  <div class="src" id="s_kjs"><div><b>2. Interlinéaire KJV avec numéros de Strong — KJS_6.0-interlinear.jwpub</b><small>Donne les groupes de mots et leurs numéros.</small></div><button class="btn" data-pick="kjs">Choisir…</button><div class="st">Aucun fichier.</div></div>
+  <div class="src" id="s_str"><div><b>3. Dictionnaires de Strong — Str_6.1_E.jwpub</b><small>Anglais, traduit en français par l’outil.</small></div><button class="btn" data-pick="str">Choisir…</button><div class="st">Aucun fichier.</div></div>
+  <input type="file" id="file" accept=".jwpub" hidden>
+
+  <h2>Traduction disponible</h2>
+  <p class="note" id="covNote">Chargement…</p>
+  <table class="cov" id="cov"></table>
+
+  <div style="margin-top:18px"><button class="btn primary" id="go" disabled>Générer les deux fichiers</button></div>
+  <div id="log" hidden></div>
+  <div class="res" id="res"></div>
+  <p class="note" style="margin-top:18px">Seuls les versets et les entrées déjà traduits (fichiers <code>i18n/fr/</code>) reçoivent l’interlinéaire en français. Les autres chapitres de la Bible restent identiques à nwtsty. Le dictionnaire garde en anglais les entrées pas encore traduites. La recherche plein texte du dictionnaire est vide.</p>
+</main>
+<script src="vendor/fflate.js"></script>
+<script src="vendor/sql-wasm.js"></script>
+<script type="module" src="js/interlinear_ui.js"></script>
+</body>
+</html>
