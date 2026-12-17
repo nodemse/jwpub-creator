@@ -309,12 +309,13 @@ export async function buildInterlinear(SQL, nwt, kjs, dict, glosses, { onProgres
   const chapters = q(db, 'SELECT BibleChapterId id, BookNumber b, ChapterNumber c FROM BibleChapter ORDER BY BibleChapterId');
   const paraUpd = db.prepare('UPDATE BibleChapterParagraph SET BeginPosition=?, EndPosition=? WHERE BibleChapterId=? AND ParagraphIndex=?');
   const pre = new Map(); // chapterId -> html interlinéaire déjà inséré
+  const doneVerses = new Set();
   for (const ch of chapters) {
     const gl = glosses[String(ch.b)]; if (!gl) continue;
     const verses = Object.keys(gl).filter((k) => k.startsWith(ch.c + ':')); if (!verses.length) continue;
     const blob = qa(db, 'SELECT Content FROM BibleChapter WHERE BibleChapterId=?', [ch.id])[0][0];
     let html = await decryptContent(blob, nwt.key);
-    const lines = new Map();
+    const lines = new Map(), verseLines = new Map();
     for (const key of verses) {
       const v = +key.split(':')[1];
       const segs = kjv.get(`${ch.b}:${ch.c}:${v}`);
@@ -322,18 +323,24 @@ export async function buildInterlinear(SQL, nwt, kjs, dict, glosses, { onProgres
       if (!segs) { issues.push(`${ch.b}:${key} absent de l’interlinéaire KJV`); continue; }
       if (segs.length !== fr.length) { issues.push(`${ch.b}:${key} : ${fr.length} groupes français pour ${segs.length} en anglais — verset ignoré`); continue; }
       const pref = ch.b < 40 ? 'H' : 'G';
-      let line = '<small class="interlinear">';
+      // même balisage que l’interlinéaire officiel : <ruby>mot  <rt><small><a …>numéro</a> </small></rt></ruby>
+      let line = '', verseLine = '';
       for (let i = 0; i < segs.length; i++) {
-        const links = [];
+        const links = [], linksV = [];
         for (const n of segs[i].nums) {
           const code = pref + n; const id = await extractFor(code); const e = dict.index[code];
-          if (id && e) { links.push(`<a class="xt" data-xtid="${id}" href="jwpub://p/F:${e.meps}/${e.pid}-${e.pid}">${code}</a>`); stats.linked++; }
-          else links.push(code);
+          const hot = code === 'H3068' || code === 'H3069' || /Jéhovah/.test(fr[i]) ? ' style="color:#f1a100;"' : '';
+          if (id && e) {
+            const a = `<a class="xt" data-xtid="${id}"${hot} href="jwpub://p/F:${e.meps}/${e.pid}-${e.pid}">${n}</a> `;
+            links.push(a); linksV.push(a); stats.linked++;
+          } else { links.push(n + ' '); linksV.push(n + ' '); }
         }
-        line += `<ruby>${esc(fr[i])} <rt>${links.join(' ')} </rt></ruby>`;
+        line += `<ruby>${esc(fr[i])}  <rt><small>${links.join('')}</small></rt></ruby>`;
+        verseLine += `<ruby>${esc(fr[i])}  <rt>${linksV.join('')}</rt></ruby>`;
         stats.words++;
       }
-      line += '</small>';
+      line = `<span class="interlinear">${line}</span>`;
+      verseLines.set(v, `<br/><small>${verseLine}</small>`);
       lines.set(v, line); stats.verses++;
     }
     const res = insertInterlinear(html, ch.b, ch.c, (v) => lines.get(v));
@@ -343,12 +350,23 @@ export async function buildInterlinear(SQL, nwt, kjs, dict, glosses, { onProgres
     const paraOf = new Map(); // verset -> pid du paragraphe qui porte la ligne
     for (const m of html.matchAll(/<p\b[^>]*\bdata-pid="(\d+)"[^>]*>[\s\S]*?<\/p>/g)) {
       const seen = new Set();
-      for (const k of m[0].matchAll(/<small class="interlinear">[\s\S]*?<\/small>/g)) {
+      for (const k of m[0].matchAll(/<span class="interlinear">[\s\S]*?<\/span>/g)) {
         for (const x of k[0].matchAll(/data-xtid="(\d+)"/g)) if (!seen.has(x[1])) { seen.add(x[1]); insDocExt.run([bookDoc, +x[1], +m[1], +m[1]]); }
       }
     }
     db.run('UPDATE BibleChapter SET Content=? WHERE BibleChapterId=?', [await encryptContent(html, kNew), ch.id]);
     pre.set(ch.id, true);
+    // export dans BibleVerse : chaque verset traduit reçoit aussi sa ligne interlinéaire
+    if (verseLines.size) {
+      const rows = qa(db, 'SELECT BibleVerseId, Content FROM BibleVerse WHERE BibleVerseId BETWEEN (SELECT FirstVerseId FROM BibleChapter WHERE BibleChapterId=?) AND (SELECT LastVerseId FROM BibleChapter WHERE BibleChapterId=?) AND Content IS NOT NULL', [ch.id, ch.id]);
+      for (const [vid, vb] of rows) {
+        const vh = await decryptContent(vb, nwt.key);
+        const vm = vh.match(/id="v\d+-\d+-(\d+)"/); const vl = vm && verseLines.get(+vm[1]); if (!vl) continue;
+        const endSpan = vh.lastIndexOf('</span>') + 7;
+        db.run('UPDATE BibleVerse SET Content=? WHERE BibleVerseId=?', [await encryptContent(vh.slice(0, endSpan) + vl + vh.slice(endSpan), kNew), vid]);
+        doneVerses.add(vid);
+      }
+    }
     for (const s of paragraphSpans(html)) paraUpd.run([s.begin, s.end, ch.id, s.pid]);
     stats.chapters++;
     onProgress(`Interlinéaire : livre ${ch.b}, chapitre ${ch.c}`);
@@ -370,6 +388,12 @@ export async function buildInterlinear(SQL, nwt, kjs, dict, glosses, { onProgres
         }
         st.free();
       }
+    } else if (table === 'BibleVerse') {
+      // les versets déjà réécrits (avec interlinéaire) sont déjà à la nouvelle clé
+      const rows = qa(db, 'SELECT BibleVerseId, Content FROM BibleVerse WHERE Content IS NOT NULL');
+      const st = db.prepare('UPDATE BibleVerse SET Content=? WHERE BibleVerseId=?');
+      for (const [id, b] of rows) { if (doneVerses.has(id)) continue; st.run([await encryptContent(await decryptContent(b, nwt.key), kNew), id]); }
+      st.free();
     } else if (table === 'Extract') {
       // les extraits nouveaux sont déjà chiffrés avec la nouvelle clé (ExtractId ≥ premier ajout)
       const firstNew = nextExtract - stats.extracts;
