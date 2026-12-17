@@ -147,3 +147,20 @@ ul.issues { margin: 8px 0 0; padding-left: 18px; max-height: 38vh; overflow: aut
 #xd_list > div { flex-direction: column; gap: 2px; }
 .btn { white-space: nowrap; }
 @media (max-width: 560px) { .btn.primary span { display: none; } #topbar .btn.primary { padding: 0 10px; } }
+
+/* panneau ancré (extraits de publications, glisser-déposer) */
+#dock { position: fixed; z-index: 60; right: 0; top: 52px; bottom: 0; width: min(400px, 94vw); background: var(--bg); color: var(--fg); border-left: 1px solid var(--line); box-shadow: var(--shadow); display: flex; flex-direction: column; }
+#dock .dock-body { padding: 14px 16px 4px; overflow-y: auto; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+#dock h3 { margin: 0; font-size: 16px; }
+#dock .actions { display: flex; justify-content: flex-end; gap: 6px; padding: 10px 14px 14px; flex-wrap: wrap; border-top: 1px solid var(--line); }
+#dock .actions button { height: 34px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: pointer; font-size: 13px; }
+#dock .actions button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+#dock .err { color: var(--danger); padding: 0 16px; font-size: 13px; }
+#dock .reader { flex: 1; min-height: 160px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 10px; background: #fff; color: #222; }
+#dock .listbox { max-height: 20vh; }
+#dock .grip { white-space: nowrap; width: fit-content; flex: none; display: flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px dashed var(--accent); color: var(--accent); border-radius: 8px; cursor: grab; font-size: 13px; user-select: none; }
+#dock .grip.off { opacity: .45; cursor: default; border-color: var(--line); color: var(--fg-2); }
+#dock .reader [data-pid].pick { cursor: grab; }
+body.dock-open #ed-scroll, body.dock-open #ed-toolbar { margin-right: min(400px, 94vw); } @media (min-width: 761px) { body.dock-open #side { width: 240px !important; } body.dock-open #sideResize { display: none; } }
+@media (max-width: 760px) { #dock { top: auto; height: 62vh; width: 100%; border-left: 0; border-top: 1px solid var(--line); } body.dock-open #ed-scroll { margin-right: 0; } }
+.extractDrop { outline: 2px dashed var(--accent); outline-offset: -4px; }

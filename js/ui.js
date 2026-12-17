@@ -44,3 +44,20 @@ export const field = (label, id, value = '', o = {}) => `<label class="fld ${o.c
 export const area = (label, id, value = '', o = {}) => `<label class="fld ${o.cls || ''}"><span>${label}</span><textarea id="${id}" rows="${o.rows || 3}">${esc(value)}</textarea>${o.hint ? `<small>${o.hint}</small>` : ''}</label>`;
 export const select = (label, id, options, value, o = {}) => `<label class="fld ${o.cls || ''}"><span>${label}</span><select id="${id}" ${o.disabled ? 'disabled' : ''}>${options.map(([v, t]) => `<option value="${esc(v)}" ${String(v) === String(value) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>${o.hint ? `<small>${o.hint}</small>` : ''}</label>`;
 export const check = (label, id, value) => `<label class="chk"><input type="checkbox" id="${id}" ${value ? 'checked' : ''}><span>${label}</span></label>`;
+
+/** Panneau ancré à droite, NON modal : l'éditeur reste utilisable (glisser-déposer vers le document).
+ *  onAction(id, panel) peut renvoyer false pour laisser le panneau ouvert. Renvoie l'id du bouton qui l'a fermé. */
+export function dockPanel(html, buttons, { onOpen, onAction } = {}) {
+  return new Promise((resolve) => {
+    $('#dock')?.remove();
+    const d = document.createElement('aside'); d.id = 'dock';
+    d.innerHTML = `<div class="dock-body">${html}</div><div class="err" id="dockErr"></div><div class="actions">${buttons.map(([id, label, primary]) => `<button type="button" data-id="${id}" class="${primary ? 'primary' : ''}">${label}</button>`).join('')}</div>`;
+    document.body.append(d);
+    const close = (id) => { d.remove(); document.body.classList.remove('dock-open'); resolve(id); };
+    $$('.actions button', d).forEach((b) => b.addEventListener('click', async () => {
+      const id = b.dataset.id; const r = onAction ? await onAction(id, d) : undefined;
+      if (r === false) return; close(id);
+    }));
+    document.body.classList.add('dock-open'); onOpen && onOpen(d);
+  });
+}

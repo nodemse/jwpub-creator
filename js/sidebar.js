@@ -175,7 +175,8 @@ export function renderMedia() {
   const sec = document.createElement('div');
   sec.innerHTML = `<div class="pane-head" style="border-top:1px solid var(--line)"><h3>Vidéos et audios <small style="color:var(--fg-2);font-weight:400">(${ml.length})</small></h3><button class="btn" id="addVid">${icon('plus')}<span>Catalogue</span></button></div>`;
   ml.forEach((x) => {
-    const r = document.createElement('div'); r.className = 'row';
+    const r = document.createElement('div'); r.className = 'row'; r.draggable = true; r.title = 'Glissez dans le document pour insérer le lien';
+    r.addEventListener('dragstart', (e) => { e.dataTransfer.setData('application/x-jw-vid', x.id); e.dataTransfer.setData('text/plain', x.title || ''); e.dataTransfer.effectAllowed = 'copy'; });
     r.innerHTML = `${x.thumb ? `<img class="thumb" src="${esc(x.thumb)}" alt="" style="width:56px;height:32px">` : `<span class="thumb" style="width:56px;height:32px;display:grid;place-items:center">${x.audio ? '♪' : '▶'}</span>`}<span class="t"><b>${esc(x.title)}</b><small>${x.audio ? 'Audio' : 'Vidéo'}</small></span>
       <span class="acts show"><button class="mini" data-a="ins" title="Insérer le lien dans le document">${icon('link', 15)}</button>${(x.files || []).length ? '<button class="mini" data-a="dl" title="Télécharger">⬇</button>' : ''}<button class="mini" data-a="del" title="Retirer de la liste">${icon('trash', 15)}</button></span>`;
     r.addEventListener('click', async (e) => {
@@ -199,11 +200,12 @@ export function renderMedia() {
 export function renderExtracts() {
   const p = pane('extracts'); const xs = S.project.extracts;
   p.innerHTML = `<div class="pane-head"><h3>Extraits <small style="color:var(--fg-2);font-weight:400">(${xs.length})</small></h3><button class="btn" id="addX">${icon('plus')}<span>Nouveau</span></button><button class="btn" id="catX" title="Choisir dans une publication du catalogue">${icon('globe')}<span>Catalogue</span></button></div>
-    <div class="note" style="margin:8px">Un <b>extrait</b> est le texte qui s’affiche quand on touche un renvoi vers une autre publication ou la Bible. Créez-le ici, puis utilisez <b>Lien › Extrait</b> dans le texte.</div><div class="pane-body" id="xlist"></div>`;
+    <div class="note" style="margin:8px">Un <b>extrait</b> est le texte qui s’affiche quand on touche un renvoi vers une autre publication ou la Bible. Créez-le ici, puis <b>glissez-le</b> dans le texte (ou <b>Lien › Extrait</b>).</div><div class="pane-body" id="xlist"></div>`;
   const ul = $('#xlist', p);
   if (!xs.length) ul.innerHTML = '<div class="empty">Aucun extrait.</div>';
   xs.forEach((x) => {
-    const r = document.createElement('div'); r.className = 'row';
+    const r = document.createElement('div'); r.className = 'row'; r.draggable = true; r.title = 'Glissez dans le document pour insérer un lien vers cet extrait';
+    r.addEventListener('dragstart', (e) => { e.dataTransfer.setData('application/x-jw-xt', x.id); e.dataTransfer.setData('text/plain', x.location || ''); e.dataTransfer.effectAllowed = 'copy'; });
     r.innerHTML = `<span class="t"><b>${esc(x.location || '(sans référence)')}</b><small>${esc(x.title || '')} · ${x.kind === 'bible' ? 'Bible' : 'Publication'}</small></span><span class="acts"><button class="mini" data-a="ins" title="Insérer un lien vers cet extrait">${icon('link', 15)}</button><button class="mini" data-a="del" title="Supprimer">${icon('trash', 15)}</button></span>`;
     r.addEventListener('click', async (e) => {
       const a = e.target.closest('button')?.dataset.a;

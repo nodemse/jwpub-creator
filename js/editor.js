@@ -1,6 +1,7 @@
 // Éditeur visuel WYSIWYG : le contenu est édité avec les vraies classes d'une publication (collector.css).
 // host = { mediaUrl(name), pickImage(): Promise<{fileName,width,height,alt}|null>, linkBible(html): string|Promise<string>, onChange(html) }
 import { icon } from './icons.js';
+import { styleGroups } from './styles.js';
 
 export function createEditor({ article, toolbar, scroller, host }) {
 
@@ -117,19 +118,28 @@ function nextQuestionLabel() {
   return max + 1;
 }
 
-const STYLES = {
-  p:        { label: 'Paragraphe',               apply: p => { p = retag(p, 'p'); stripParNum(p); stripLeadingLabel(p); return p; } },
-  parnum:   { label: 'Paragraphe numéroté',      apply: p => { p = retag(p, 'p'); stripLeadingLabel(p); if (!p.querySelector(':scope > span.parNum')) { const s = document.createElement('span'); s.className = 'parNum'; p.insertBefore(s, p.firstChild); } return p; } },
-  qu:       { label: 'Question d’étude',         apply: p => { p = retag(p, 'p', 'qu'); stripParNum(p); if (!/^\s*\d+/.test(p.textContent)) { const s = document.createElement('strong'); s.textContent = nextQuestionLabel() + '.'; p.insertBefore(document.createTextNode(' '), p.firstChild); p.insertBefore(s, p.firstChild); } return p; } },
-  h1:       { label: 'Titre (H1)',               apply: p => { p = retag(p, 'h1', 'du-color--coolGray-700 du-margin-top--8'); stripParNum(p); return p; } },
-  h2:       { label: 'Intertitre (H2)',          apply: p => { p = retag(p, 'h2', 'du-color--coolGray-700 du-textAlign--center'); stripParNum(p); return p; } },
-  h3:       { label: 'Sous-intertitre (H3)',     apply: p => { p = retag(p, 'h3'); stripParNum(p); return p; } },
-  ctx:      { label: 'Sur-titre',                apply: p => { p = retag(p, 'p', 'contextTtl'); stripParNum(p); return p; } },
-  themeScrp:{ label: 'Texte thème',              apply: p => { p = retag(p, 'p', 'themeScrp'); stripParNum(p); return p; } },
-  pubRefs:  { label: 'Références / cantique',    apply: p => { p = retag(p, 'p', 'pubRefs'); stripParNum(p); return p; } },
-  sb:       { label: 'Texte de fin',             apply: p => { p = retag(p, 'p', 'sb'); stripParNum(p); return p; } },
-  si:       { label: 'Texte informatif',         apply: p => { p = retag(p, 'p', 'si'); stripParNum(p); return p; } },
+// Styles : jeu dynamique, adapté au type de publication (voir styles.js). setStyleSet(profileId) le reconstruit.
+const SPECIAL = {
+  p:      { apply: p => { p = retag(p, 'p'); stripParNum(p); stripLeadingLabel(p); return p; } },
+  parnum: { apply: p => { p = retag(p, 'p'); stripLeadingLabel(p); if (!p.querySelector(':scope > span.parNum')) { const s = document.createElement('span'); s.className = 'parNum'; p.insertBefore(s, p.firstChild); } return p; } },
+  qu:     { apply: p => { p = retag(p, 'p', 'qu'); stripParNum(p); if (!/^\s*\d+/.test(p.textContent)) { const s = document.createElement('strong'); s.textContent = nextQuestionLabel() + '.'; p.insertBefore(document.createTextNode(' '), p.firstChild); p.insertBefore(s, p.firstChild); } return p; } },
 };
+let STYLES = {}; let STYLE_GROUPS = [];
+function buildStyles(profileId) {
+  STYLE_GROUPS = styleGroups(profileId); STYLES = {};
+  for (const g of STYLE_GROUPS) for (const it of g.items) {
+    if (STYLES[it.key]) continue;
+    STYLES[it.key] = it.special ? { label: it.label, apply: SPECIAL[it.key].apply } : { label: it.label, tag: it.tag, cls: it.cls, apply: p => { p = retag(p, it.tag, it.cls); stripParNum(p); return p; } };
+  }
+}
+function setStyleSet(profileId) { buildStyles(profileId); fillStyleSelect(); }
+function fillStyleSelect() {
+  if (!styleSel) return;
+  const cur = styleSel.value;
+  styleSel.innerHTML = '<option value="">Style…</option>' + STYLE_GROUPS.map((g) => `<optgroup label="${g.group}">${g.items.filter((it) => STYLES[it.key]?.label === it.label).map((it) => `<option value="${it.key}">${it.label}</option>`).join('')}</optgroup>`).join('');
+  styleSel.value = STYLES[cur] ? cur : '';
+}
+buildStyles('book');
 function applyStyle(key) {
   const b = currentBlock(); if (!b || !STYLES[key]) return;
   const nb = STYLES[key].apply(b);
@@ -265,6 +275,12 @@ function replaceAllText(text, by) {
 const STYLE_OF = (el) => {
   if (!el) return '';
   const t = el.tagName.toLowerCase();
+  let best = '', bn = 0;
+  for (const [k, v] of Object.entries(STYLES)) {
+    if (v.tag !== t || !v.cls) continue; const toks = v.cls.split(' ');
+    if (toks.length > bn && toks.every((c) => el.classList.contains(c))) { best = k; bn = toks.length; }
+  }
+  if (best) return best;
   if (t === 'h1') return 'h1'; if (t === 'h2') return 'h2'; if (t === 'h3') return 'h3';
   if (t !== 'p') return '';
   if (el.classList.contains('qu')) return 'qu';
@@ -335,7 +351,7 @@ function buildToolbar() {
   const group = (...els) => { const g = document.createElement('div'); g.className = 'tb-group'; g.append(...els); return g; };
 
   styleSel = document.createElement('select'); styleSel.className = 'tb-select'; styleSel.title = 'Style du paragraphe';
-  styleSel.innerHTML = '<option value="">Style…</option>' + Object.entries(STYLES).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
+  fillStyleSelect();
   styleSel.addEventListener('change', () => { const v = styleSel.value; if (v) applyStyle(v); article.focus(); syncState(); });
 
   const profItems = () => (host.insertItems ? host.insertItems() : []).map((it) => ({ icon: it.icon, label: it.label, run: () => (it.inline ? insertInline(typeof it.html === 'function' ? it.html() : it.html) : insertBlockHtml(typeof it.html === 'function' ? it.html() : it.html)) }));
@@ -437,7 +453,7 @@ buildToolbar();
 
 return {
   flush: () => { clearTimeout(changeTimer); host.onChange(getHtml()); },
-  load, getHtml, replaceHtml: (h) => replaceHtml(h, true), insertImage: insertImageObj, insertInline, insertHtml: (h) => { const el = insertAfterCurrent(h); focusFirstEditable(el); }, setDark, applyStyle,
+  load, getHtml, replaceHtml: (h) => replaceHtml(h, true), insertImage: insertImageObj, insertInline, insertHtml: (h) => { const el = insertAfterCurrent(h); focusFirstEditable(el); }, setDark, applyStyle, setStyleSet,
   saveSelection, restoreSelection, selectedText, applyLink, removeLink, findNext, replaceCurrent, replaceAllText, syncState,
   refreshImages: () => { article.querySelectorAll('img[data-jw-media]').forEach((i) => { i.src = mediaUrl(i.getAttribute('data-jw-media')); }); },
   setImageCaption: (name, text) => { const fig = article.querySelector(`img[data-jw-media="${CSS.escape(name)}"]`)?.closest('figure'); const p = fig?.querySelector('figcaption p'); if (p) { p.textContent = text; changed(); } },

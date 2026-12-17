@@ -66,7 +66,7 @@ function updateChip() {
   $('#projName').textContent = m.title; $('#projSym').textContent = `${m.symbol}_${m.languageSymbol}`;
   document.title = `${m.title} — JWPUB Creator`;
 }
-on('project', updateChip); on('meta', () => { updateChip(); setupBible(); });
+on('project', updateChip); on('project', () => S.project && S.editor.setStyleSet?.(profileOf(S.project.meta).id)); on('meta', () => { updateChip(); setupBible(); });
 on('savestate', (s) => { const e = $('#saveState'); e.className = 'savestate ' + (s === 'dirty' ? 'dirty' : ''); e.title = s === 'dirty' ? 'Enregistrement…' : 'Enregistré sur cet appareil'; });
 $('#projChip').addEventListener('click', () => showInspector('pub'));
 $('#btnSide').addEventListener('click', () => document.body.classList.toggle('side-open'));
@@ -195,8 +195,23 @@ initSidebar(); initInspector();
     const r = document.caretRangeFromPoint ? document.caretRangeFromPoint(x, y) : null; if (!r) return;
     const s = getSelection(); s.removeAllRanges(); s.addRange(r);
   };
-  art.addEventListener('dragover', (e) => { const t = [...(e.dataTransfer?.types || [])]; if (t.includes('application/x-jw-media') || t.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
+  const KINDS = ['application/x-jw-media', 'application/x-jw-xt', 'application/x-jw-vid', 'application/x-jw-pass', 'Files'];
+  art.addEventListener('dragover', (e) => { const t = [...(e.dataTransfer?.types || [])]; if (KINDS.some((k) => t.includes(k))) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; art.classList.add('extractDrop'); } });
+  ['dragleave', 'dragend'].forEach((n) => art.addEventListener(n, () => art.classList.remove('extractDrop')));
   art.addEventListener('drop', async (e) => {
+    art.classList.remove('extractDrop');
+    const types = [...(e.dataTransfer?.types || [])];
+    const xtId = e.dataTransfer.getData('application/x-jw-xt'), vidId = e.dataTransfer.getData('application/x-jw-vid');
+    if (xtId || vidId || types.includes('application/x-jw-pass')) {
+      e.preventDefault(); placeCaretAt(e.clientX, e.clientY); S.editor.saveSelection();
+      if (types.includes('application/x-jw-pass')) {
+        const x = S.dragPass?.(); if (!x) return;
+        S.editor.restoreSelection?.(); S.editor.applyLink({ type: 'xt', xt: x.id, text: S.editor.selectedText?.() || x.location }); return toast('Extrait créé et lien inséré.');
+      }
+      if (xtId) { const x = S.project.extracts.find((y) => y.id === xtId); if (!x) return; S.editor.restoreSelection?.(); S.editor.applyLink({ type: 'xt', xt: x.id, text: S.editor.selectedText?.() || x.location }); return toast('Lien d’extrait inséré.'); }
+      const v = (S.project.mediaLinks || []).find((y) => y.id === vidId); if (!v) return;
+      S.editor.restoreSelection?.(); S.editor.applyLink({ type: 'video', video: v.href, text: S.editor.selectedText?.() || v.title }); return toast('Lien vidéo / audio inséré.');
+    }
     const name = e.dataTransfer.getData('application/x-jw-media'); const files = [...(e.dataTransfer.files || [])].filter((f) => f.type.startsWith('image/'));
     if (!name && !files.length) return; e.preventDefault(); placeCaretAt(e.clientX, e.clientY); S.editor.saveSelection();
     const { insertMediaInDoc } = await import('./sidebar.js');

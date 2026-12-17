@@ -154,3 +154,12 @@ export async function editExtract(x, prefill = null) {
   changed('extracts'); emit('extracts');
   return x;
 }
+
+/** Crée un extrait sans dialogue (utilisé par l'extracteur et le glisser-déposer). */
+export function addExtract(prefill) {
+  const m = S.project.meta;
+  const x = { id: uid(), kind: 'pub', location: '', title: '', refSymbol: '', refYear: m.year, refLang: m.mepsLanguageIndex, refTitle: '', refDocId: '', refClass: '', refBegin: '', refEnd: '', book: 43, chapter: 1, verse: 1, ...prefill };
+  x.contentText = textOf(x.contentHtml);
+  S.project.extracts.push(x); changed('extracts'); emit('extracts');
+  return x;
+}

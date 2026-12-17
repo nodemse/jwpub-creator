@@ -39,3 +39,10 @@ Le fichier produit porte le nom officiel (`w_F_202701.jwpub`, `mwb_F_202701.jwpu
 - Pas de textes du jour (`DatedText`). Interface en français uniquement.
 
 Format décrit dans [JWPUB_FORMAT.md](JWPUB_FORMAT.md). Bibliothèques : fflate, sql.js (dossier `vendor/`).
+
+## Nouveautés (v4)
+
+- **Extraits de publications** : panneau ancré à droite (l’éditeur reste utilisable). Les liens (versets, documents) sont **conservés** ; les notes de bas de page citées sont ajoutées **sous l’extrait** ; **aucun paragraphe sélectionné = tout le document** (Bible : versets vides = tout le chapitre).
+- **Glisser-déposer** : passage (bouton « Glisser dans le document » ou paragraphes en surbrillance), extraits et vidéos/audios du panneau latéral, images — directement dans le texte.
+- **Styles par publication** (`js/styles.js`) : le menu « Style… » propose un jeu adapté au type (livre, brochure, tract, Tour de Garde, Réveillez-vous !, cahier Vie et ministère, Bible) + variantes colorées, avec les classes des vraies publications.
+- **Bible** : un document par livre (Type 2) + `BibleChapter` / `BibleVerse` / `BibleChapterParagraph`, comme `nwtsty`.
