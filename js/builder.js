@@ -73,12 +73,29 @@ const defaultsMeta = (m) => {
  */
 export async function buildJwpub(project, media, opts) {
   const { SQL, parser = null, resolveVerse = null } = opts;
-  const meta = defaultsMeta(project.meta), docs = project.docs;
+  const meta = defaultsMeta(project.meta); let docs = project.docs; let projMenu = project.menu;
   if (!docs.length) throw new Error('La publication ne contient aucun document.');
   if (!/^[A-Za-z0-9-]+$/.test(meta.symbol)) throw new Error(`Symbole invalide « ${meta.symbol} » : lettres, chiffres et tirets uniquement.`);
   const issueTag = Number(meta.issueTagNumber || 0);
   const key = await derivePubKey(meta.mepsLanguageIndex, meta.symbol, meta.year, issueTag);
   const issues = [];
+  // Bible : l'éditeur manipule un document par chapitre, mais le fichier officiel a UN document par livre (Type 2)
+  // dont les chapitres sont dans BibleChapter (c'est ce que lit l'application).
+  if (meta.publicationType === 'Bible' && docs.some((d) => d.bible)) {
+    const books = new Map(), out = [], bookDocOf = new Map();
+    for (const d of docs) {
+      if (!d.bible) { out.push(d); continue; }
+      const n = d.bible.book; let b = books.get(n);
+      if (!b) { b = { id: 'bk' + n, title: d.bible.bookName || d.title.replace(/\s+\d+$/, ''), tocTitle: null, kind: '1', type: 2, sectionNumber: n <= 39 ? 1 : 2, chapterNumber: n, mepsDocumentId: 1001070104 + n, html: '', _chapters: [] }; books.set(n, b); out.push(b); }
+      b._chapters.push(d); bookDocOf.set(d.id, b);
+    }
+    const conv = (nodes) => nodes.map((nd) => {
+      if (!nd.children) return bookDocOf.has(nd.docId) ? { ...nd, docId: bookDocOf.get(nd.docId).id } : nd;
+      if (nd.children.length && nd.children.every((k) => !k.children && bookDocOf.has(k.docId))) return { ...nd, children: undefined, docId: bookDocOf.get(nd.children[0].docId).id };
+      return { ...nd, children: conv(nd.children) };
+    });
+    docs = out; projMenu = conv(project.menu || []);
+  }
 
   // identifiants MEPS des documents (modifiables, sinon séquentiels)
   const base = mepsBase(meta);
@@ -130,7 +147,7 @@ export async function buildJwpub(project, media, opts) {
   for (let i = 0; i < docs.length; i++) {
     const d = docs[i], p = processed[i];
     const title = d.title || p.title || `Document ${i + 1}`;
-    const blob = await encryptContent(p.html, key);
+    const blob = d.type === 2 ? null : await encryptContent(p.html, key);
 
     let firstFn = null, lastFn = null;
     for (const fn of p.footnotes) {
@@ -202,35 +219,41 @@ export async function buildJwpub(project, media, opts) {
   if (meta.publicationType === 'Bible') {
     if (!resolveVerse) issues.push({ doc: '', msg: 'Base MEPS non chargée : les tables Bible ne peuvent pas être générées.', error: true });
     else {
-      const dp = new DOMParser(); const books = new Map();
-      for (const di of docItems) {
-        const d = di.doc; if (!d.bible) continue;
-        const { book, chapter } = d.bible; const dom = dp.parseFromString(`<body>${processed[di.index].html}</body>`, 'text/html');
-        const verses = new Map();
-        for (const sp of dom.querySelectorAll('span.v')) {
-          const m = /^v(\d+)-(\d+)-(\d+)/.exec(sp.id); if (!m) continue; const v = +m[3];
-          const c = sp.cloneNode(true); c.querySelectorAll('.vl,.cl,.fn,.m,.tt').forEach((x) => x.remove());
-          const par = sp.closest('[data-pid]'); const pid = par ? +par.getAttribute('data-pid') : null;
-          const cur = verses.get(v) || { text: '', b: pid, e: pid }; cur.text += c.textContent.replace(/\u200b/g, '').replace(/\s+/g, ' ').trim() + ' '; cur.e = pid ?? cur.e; verses.set(v, cur);
+      run('INSERT INTO BiblePublication (BiblePublicationId, BibleVersion) VALUES (1, ?)', [meta.bibleVersion || 'NWTR']);
+      const dp = new DOMParser(); const enc = new TextEncoder();
+      const bookDocs = docItems.filter((di) => di.doc._chapters).sort((x, y) => x.doc.chapterNumber - y.doc.chapterNumber);
+      for (const bi of bookDocs) {
+        const n = bi.doc.chapterNumber; let bFirst = null, bLast = null;
+        for (const ch of bi.doc._chapters.sort((x, y) => x.bible.chapter - y.bible.chapter)) {
+          const chapter = ch.bible.chapter;
+          const r = processDocument(ch.html || '', { media, parser, resolveVerse, bibleVersion: meta.bibleVersion, docMeps, extractsLib, langSymbol: meta.languageSymbol, counters }, ch.title); issues.push(...r.issues);
+          const dom = dp.parseFromString(`<body>${r.html}</body>`, 'text/html'); const verses = new Map();
+          for (const sp of dom.querySelectorAll('span.v')) {
+            const m = /^v(\d+)-(\d+)-(\d+)/.exec(sp.id); if (!m) continue; const v = +m[3];
+            const c = sp.cloneNode(true); c.querySelectorAll('.vl,.cl,.fn,.m,.tt').forEach((x) => x.remove());
+            const par = sp.closest('[data-pid]'); const pid = par ? +par.getAttribute('data-pid') : null;
+            const cur = verses.get(v) || { text: '', b: pid, e: pid }; cur.text += c.textContent.replace(/\u200b/g, '').replace(/\s+/g, ' ').trim() + ' '; cur.e = pid ?? cur.e; verses.set(v, cur);
+          }
+          let first = null, last = null, bp = null, ep = null;
+          for (const [v, o] of [...verses].sort((x, y) => x[0] - y[0])) {
+            const rv = resolveVerse(n, chapter, v, chapter, v); if (!rv) { issues.push({ doc: ch.title, msg: `Verset ${chapter}:${v} inconnu de la base MEPS.` }); continue; }
+            const id = rv.first; first ??= id; last = id; if (o.b != null) { bp = bp == null ? o.b : Math.min(bp, o.b); ep = ep == null ? o.e : Math.max(ep, o.e); }
+            const label = v === 1 ? `<span class="cl">${chapter}</span>` : `<span class="vl">${v}</span>`;
+            run('INSERT OR REPLACE INTO BibleVerse (BibleVerseId, Label, Content, AdjustmentInfo, BeginParagraphOrdinal, EndParagraphOrdinal) VALUES (?, ?, ?, NULL, ?, ?)',
+              [id, label, await encryptContent(`<span id="v${n}-${chapter}-${v}" class="v">${e(o.text.trim())}</span>`, key), o.b, o.e]);
+          }
+          const header = dom.querySelector('header'); const bodyEl = dom.querySelector('.bodyTxt') || dom.body; const bodyHtml = bodyEl.innerHTML.trim();
+          const cid = run('INSERT INTO BibleChapter (BookNumber, ChapterNumber, Content, PreContent, PostContent, FirstVerseId, LastVerseId, FirstFootnoteId, LastFootnoteId, FirstBibleCitationId, LastBibleCitationId, FirstParagraphOrdinal, LastParagraphOrdinal) VALUES (?, ?, ?, ?, NULL, ?, ?, NULL, NULL, NULL, NULL, ?, ?)',
+            [n, chapter, await encryptContent(bodyHtml, key), header ? await encryptContent(header.outerHTML, key) : null, first, last, bp, ep]);
+          // positions (octets) de chaque paragraphe dans le contenu du chapitre
+          const re = /<(p|h[1-6])\b[^>]*\bdata-pid="(\d+)"[^>]*>[\s\S]*?<\/\1>/g; let mm2;
+          while ((mm2 = re.exec(bodyHtml))) { const begin = enc.encode(bodyHtml.slice(0, mm2.index)).length; run('INSERT INTO BibleChapterParagraph (BibleChapterId, ParagraphIndex, BeginPosition, EndPosition) VALUES (?, ?, ?, ?)', [cid, +mm2[2], begin, begin + enc.encode(mm2[0]).length]); }
+          if (first != null) { bFirst = bFirst == null ? first : Math.min(bFirst, first); bLast = bLast == null ? last : Math.max(bLast, last); }
         }
-        let first = null, last = null, bp = null, ep = null;
-        for (const [v, o] of [...verses].sort((a, b) => a[0] - b[0])) {
-          const r = resolveVerse(book, chapter, v, chapter, v); if (!r) { issues.push({ doc: di.title, msg: `Verset ${chapter}:${v} inconnu de la base MEPS.` }); continue; }
-          const id = r.first; first ??= id; last = id; if (o.b != null) { bp = bp == null ? o.b : Math.min(bp, o.b); ep = ep == null ? o.e : Math.max(ep, o.e); }
-          const label = v === 1 ? `<span class="cl">${chapter}</span>` : `<span class="vl">${v}</span>`;
-          run('INSERT OR REPLACE INTO BibleVerse (BibleVerseId, Label, Content, AdjustmentInfo, BeginParagraphOrdinal, EndParagraphOrdinal) VALUES (?, ?, ?, NULL, ?, ?)',
-            [id, label, await encryptContent(`<span id="v${book}-${chapter}-${v}" class="v">${e(o.text.trim())}</span>`, key), o.b, o.e]);
-        }
-        const header = dom.querySelector('header'); const body = dom.querySelector('.bodyTxt') || dom.body;
-        run('INSERT INTO BibleChapter (BookNumber, ChapterNumber, Content, PreContent, PostContent, FirstVerseId, LastVerseId, FirstFootnoteId, LastFootnoteId, FirstBibleCitationId, LastBibleCitationId, FirstParagraphOrdinal, LastParagraphOrdinal) VALUES (?, ?, ?, ?, NULL, ?, ?, NULL, NULL, NULL, NULL, ?, ?)',
-          [book, chapter, await encryptContent(body.innerHTML, key), header ? await encryptContent(header.outerHTML, key) : null, first, last, bp, ep]);
-        const b = books.get(book) || { doc: di.index, name: d.bible.bookName || d.title.replace(/\s+\d+$/, ''), first, last }; if (first != null) { b.first = Math.min(b.first ?? first, first); b.last = Math.max(b.last ?? last, last); } books.set(book, b);
-      }
-      for (const [n, b] of [...books].sort((a, c) => a[0] - c[0])) {
         run('INSERT INTO BibleBook (BibleBookId, BookDocumentId, IntroDocumentId, OverviewDocumentId, OutlineDocumentId, Profile, BookDisplayTitle, BookDisplayTitleRich, ChapterDisplayTitle, ChapterDisplayTitleRich, PublicationId, FirstVerseId, LastVerseId, HasCommentary) VALUES (?, ?, NULL, NULL, NULL, ?, ?, NULL, ?, NULL, 1, ?, ?, 0)',
-          [n, b.doc, await encryptContent('<p></p>', key), b.name, b.name, b.first, b.last]);
+          [n, bi.index, await encryptContent('<p></p>', key), bi.doc.title, bi.doc.title, bFirst, bLast]);
       }
-      if (!books.size) issues.push({ doc: '', msg: 'Aucun livre biblique : utilisez l’onglet « Structure » pour créer les livres et chapitres.' });
+      if (!bookDocs.length) issues.push({ doc: '', msg: 'Aucun livre biblique : utilisez l’onglet « Structure » pour créer les livres et chapitres.' });
     }
   }
 
@@ -243,7 +266,7 @@ export async function buildJwpub(project, media, opts) {
     if (!group && defaultDoc != null && defaultDoc >= 0) run('INSERT INTO PublicationViewItemDocument (PublicationViewItemId, DocumentId) VALUES (?, ?)', [id, defaultDoc]);
     return id;
   };
-  const menu = project.menu && project.menu.length ? project.menu : legacyMenu(docs, meta);
+  const menu = projMenu && projMenu.length ? projMenu : legacyMenu(docs, meta);
   const idxById = new Map(docs.map((d, i) => [d.id, i]));
   const walk = (nodes, parent) => {
     for (const n of nodes) {
