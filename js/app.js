@@ -1,4 +1,4 @@
-import { PROFILES, profileOf, buildFromProfile } from './profiles.js';
+import { PROFILES, profileOf, buildFromProfile, wtColorOf, wtRecolor } from './profiles.js';
 import { buildJwpub } from './builder.js';
 import { BibleRefParser, parserForLanguage } from './bible.js';
 import { autoLinkOnly } from './processor.js';
@@ -43,7 +43,7 @@ S.editor = createEditor({
     onSelectImage(name) { if ((S.sel.image || null) !== (name || null)) { S.sel.image = name || null; if (name) S.sel.link = null; emit('selection'); } },
     onSelectLink(info) { if (!sameLink(S.sel.link, info)) { S.sel.link = info; emit('selection'); } },
     openLink: (type, ctx) => openLink(type, ctx),
-    insertItems: () => (S.project ? profileOf(S.project.meta).insert || [] : []),
+    insertItems: () => { const items = S.project ? profileOf(S.project.meta).insert || [] : []; const d = S.project?.docs[S.index]; if (!d || String(d.kind) !== '40') return items; const c = wtColorOf(S.editor?.getHtml?.() || d.html); return items.map((i) => ({ ...i, html: wtRecolor(i.html, c) })); },
     openFind: () => toggleFind(true),
   },
 });

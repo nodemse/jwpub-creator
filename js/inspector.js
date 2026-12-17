@@ -4,6 +4,7 @@ import { $, $$, dialog, val, field, select, area, check, toast, pickFile } from 
 import { icon } from './icons.js';
 import { DOC_CLASSES, CATEGORIES, ATTRIBUTES, IMAGE_CATEGORIES, categoryFor } from './catalog.js';
 import { mediaUrl, saveMedia, addMedia, removeMedia, extOf, fitImage, loadDoc, flush, docTitle } from './project.js';
+import { WT_COLORS, wtColorOf, wtRecolor } from './profiles.js';
 import { editLinkElement, editExtract } from './links.js';
 
 let tab = 'doc';
@@ -33,6 +34,7 @@ function renderDoc(root) {
     <div class="two">${field('Type', 'd_type', D('type') || 0, { type: 'number' })}${field('Présentation', 'd_pres', d.preferredPresentation || 'text')}</div>
     <div class="two">${field('N° de section', 'd_sec', D('sectionNumber'), { type: 'number' })}${field('N° de chapitre', 'd_chap', D('chapterNumber'), { type: 'number' })}</div>
     <div class="two">${field('Première page', 'd_p1', D('firstPage'), { type: 'number' })}${field('Dernière page', 'd_p2', D('lastPage'), { type: 'number' })}</div>
+    ${String(d.kind) === '40' ? `<h4>Couleur de l’article</h4><div class="two">${select('Couleur', 'd_wtc', WT_COLORS, wtColorOf(d.html))}</div><div class="note">Change d’un coup le bandeau de dates, les filets, « En bref » et les encadrés, comme dans les numéros officiels.</div>` : ''}
     <h4>Identifiant</h4>
     ${field('Identifiant MEPS du document', 'd_meps', D('mepsDocumentId'), { type: 'number', placeholder: 'automatique', hint: 'Sert dans les liens entre publications. Vide = numéro automatique.' })}
     <div class="note">${S.project.docs.length} document(s) · position ${S.index + 1}</div>`;
@@ -40,6 +42,7 @@ function renderDoc(root) {
   bind(root, {
     d_title: (v) => { d.title = v; changed('docmeta'); }, d_toc: set('tocTitle'), d_ctx: set('contextTitle'), d_ft: set('featureTitle'), d_sub: set('subtitle'), d_fsub: set('featureSubtitle'),
     d_kind: (v) => { flush(); d.kind = v; loadDoc(); changed('docmeta'); },
+    d_wtc: (v) => { flush(); d.html = wtRecolor(d.html, v); loadDoc(); changed('docs'); },
     d_type: set('type', true), d_pres: (v) => { d.preferredPresentation = v || 'text'; changed(); }, d_sec: set('sectionNumber', true), d_chap: set('chapterNumber', true), d_p1: set('firstPage', true), d_p2: set('lastPage', true), d_meps: set('mepsDocumentId', true),
   });
 }

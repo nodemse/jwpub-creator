@@ -60,6 +60,17 @@ ${mwbPart('sheep', 8, 'Étude biblique de l’assemblée', 30, 'Livre, chapitre,
 </div>`;
 
 // ------------------------------------------------------------------------------------------------ gabarits : Tour de Garde
+/** Les 4 couleurs d'article de La Tour de Garde (relevées dans les numéros officiels). */
+export const WT_COLORS = [['coral-500', 'Corail'], ['cyan-600', 'Cyan'], ['gold-600', 'Or'], ['indigo-600', 'Indigo']];
+const WT_RE = /du-(bgColor|borderColor)--(coral-500|cyan-600|gold-600|indigo-600)/g;
+export const wtColorOf = (html) => { const m = /du-(?:bgColor|borderColor)--(coral-500|cyan-600|gold-600|indigo-600)/.exec(html || ''); return m ? m[1] : 'coral-500'; };
+/** Applique une couleur à tout l'article : bandeau de dates, filets, « En bref », encadrés. Les encadrés or et indigo ont un fond gris clair (comme les numéros officiels). */
+export function wtRecolor(html, color) {
+  let h = html.replace(WT_RE, (_, k) => `du-${k}--${color}`);
+  const tinted = /^(gold|indigo)/.test(color);
+  h = h.replace(/<div class="boxSupplement([^"]*)"/g, (_, c) => { c = c.replace(' du-bgColor--warmGray-50', ''); return `<div class="boxSupplement${tinted ? ' du-bgColor--warmGray-50' : ''}${c}"`; });
+  return h;
+}
 export const wtSong = (n = 0, t = 'Titre du cantique') => `<div class="du-color--textSubdued du-margin-vertical--8"><p class="pubRefs"><strong>CANTIQUE ${n}</strong> ${e(t)}</p></div>`;
 export const wtBrief = (t = 'Résumé de l’article.') => `<div class="du-color--textSubdued du-borderStyle-inlineStart--solid du-borderWidth--2 du-borderColor--coral-500 du-margin-vertical--8 du-margin-children--0 du-padding-inlineStart--4 du-padding-vertical--1"><p class="pubRefs"><strong>EN BREF</strong></p><p class="pubRefs">${t}</p></div>`;
 /** Article d'étude : même balisage qu'un article officiel (en-tête daté, cantique, titre, texte thème, « En bref », corps, encadré de révision, cantique final). */
@@ -76,7 +87,7 @@ ${wtBrief()}
 </div>
 ${wtReview()}
 ${wtSong(0, 'Titre du cantique')}`;
-export const wtReview = (qs = ['Première question de révision ?', 'Deuxième question de révision ?']) => `<div class="blockTeach dc-ttClassStyle--unset"><aside><div class="boxTtl dc-ttClassStyle--unset du-borderStyle-top--solid du-borderColor--coral-500 du-borderWidth--2 du-margin-top--6 du-margin-children-vertical--6"><h2><strong>QUE RÉPONDRAIS-TU ?</strong></h2></div>
+export const wtReview = (qs = ['Première question de révision ?', 'Deuxième question de révision ?', 'Troisième question de révision ?']) => `<div class="blockTeach dc-ttClassStyle--unset"><aside><div class="boxTtl dc-ttClassStyle--unset du-borderStyle-top--solid du-borderColor--coral-500 du-borderWidth--2 du-margin-top--6 du-margin-children-vertical--6"><h2><strong>QUE RÉPONDRAIS-TU ?</strong></h2></div>
 <div class="boxContent dc-ttClassStyle--unset"><ul>${qs.map((q) => `<li><p>  ${q}</p>\n</li>`).join('\n')}
 </ul>
 </div>
@@ -142,12 +153,12 @@ export const PROFILES = [
       const loc = locale(); const month0 = (o.month ?? 0); const weeks = mondays(meta.year, month0, 1);
       const mName = monthName(month0, meta.year, loc).toUpperCase() + ' ' + meta.year;
       const cover = doc('Couverture', '39', `<header>\n<h1 class="coverTtl"><strong>${e(meta.shortTitle)}</strong></h1>\n<h2><strong>${e(mName)}</strong></h2>\n</header>\n<div class="copyrightInfo"><p class="st">© ${meta.year} Watch Tower Bible and Tract Society of Pennsylvania</p>\n</div>\n<div class="bodyTxt">\n<p class="sn"><strong>Ce document ne peut être vendu. Sa diffusion s’inscrit dans le cadre d’une œuvre mondiale d’enseignement biblique rendue possible par des offrandes volontaires.</strong></p>\n<p class="sn">Sauf indication contraire, les citations de la Bible sont tirées de la version en français moderne <em>La Bible. Traduction du monde nouveau</em>.</p>\n</div>`, { subtitle: mName });
-      const arts = weeks.slice(0, 5).map(([a, b], i) => { const rng = weekRange(a, b, loc); return doc(`Article d’étude ${i + 1}`, '40', wtStudy(`Article d’étude ${i + 1}`, rng), { contextTitle: rng }); });
+      const arts = weeks.slice(0, 5).map(([a, b], i) => { const rng = weekRange(a, b, loc); return doc(`Article d’étude ${i + 1}`, '40', wtRecolor(wtStudy(`Article d’étude ${i + 1}`, rng), WT_COLORS[i % 4][0]), { contextTitle: rng }); });
       const toc = doc('Sommaire', '68', wtToc(arts.flatMap((d, i) => [`<h3>Article d’étude (${weekLabel(weeks[i][0], weeks[i][1], loc)})</h3>`, `<p class="se"> ${6 * (i + 1)}  <a class="it" data-jw-doc="${d.id}"><strong>${e(d.title)}</strong></a></p>`])), { featureTitle: 'Sommaire' });
       return { docs: [cover, toc, ...arts], menu: [{ id: uid(), title: meta.shortTitle, children: [item('Couverture', cover), item('Sommaire', toc), ...arts.map((d) => item(d.title, d))] }] };
     },
     insert: [iconify('Question d’étude', '<p class="qu"><strong>1.</strong> Question d’étude ?</p>', 'edit'), iconify('Paragraphe numéroté', '<p><span class="parNum"></span>Texte du paragraphe.</p>', 'type'), iconify('Cantique', wtSong(), 'list'), iconify('Encadré « Que répondrais-tu ? »', wtReview(), 'box'), iconify('Encadré (information)', wtBox(), 'box'), iconify('Illustration avec légende', wtFigure(), 'image'), iconify('« En bref »', wtBrief(), 'layers'), iconify('Intertitre', '<h2 class="du-color--coolGray-700 du-textAlign--center"><strong>INTERTITRE</strong></h2>', 'type')],
-    actions: [{ label: 'Ajouter un article d’étude', run: () => addDocOfKind('40', 'Article d’étude', wtStudy('Titre de l’article', '… – … 2027')) }, { label: 'Ajouter un article (histoire, jeunes…)', run: () => addDocOfKind('11', 'Article') }, { label: 'Ajouter un encadré / chronique', run: () => addDocOfKind('10', 'Chronique') }, { label: 'Remplir les semaines du mois', run: fillWeeks }],
+    actions: [{ label: 'Ajouter un article d’étude', run: () => addDocOfKind('40', 'Article d’étude', wtRecolor(wtStudy('Titre de l’article', '… – … 2027'), WT_COLORS[S.project.docs.filter((d) => d.kind === '40').length % 4][0])) }, { label: 'Ajouter un article (histoire, jeunes…)', run: () => addDocOfKind('11', 'Article') }, { label: 'Ajouter un encadré / chronique', run: () => addDocOfKind('10', 'Chronique') }, { label: 'Remplir les semaines du mois', run: fillWeeks }],
   },
   {
     id: 'mwb', em: '📅', label: 'Cahier Vie et ministère', desc: 'Une semaine = un document avec les trois sections (Joyaux, Applique-toi, Vie chrétienne).',

@@ -213,6 +213,8 @@ export function processDocument(rawHtml, ctx, docTitle = '') {
     } else if (href.startsWith('jwpub://') || href.startsWith('http')) otherLinks.push(href);
   }
 
+  // -- encadré de révision : exactement 3 questions (comme les numéros officiels)
+  frag.querySelectorAll('.blockTeach').forEach((bt) => { const n = bt.querySelectorAll('li').length; if (n !== 3) issues.push({ doc: docTitle, msg: `L’encadré de révision « Que répondrais-tu ? » doit avoir exactement 3 questions (il en a ${n}).`, error: true }); });
   // -- médias
   frag.querySelectorAll('[data-jw-media]').forEach((x) => x.removeAttribute('data-jw-media'));
   const mediaUses = [...frag.querySelectorAll('img')].map((img) => {
