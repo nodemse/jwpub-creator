@@ -143,3 +143,17 @@ export async function clearDocThumb(d) {
   if (d.thumb) await removeMedia(d.thumb);
   d.thumb = null; changed('docmeta'); emit('docmeta'); emit('media');
 }
+
+/** Images de la publication : vignette carrée (120, 270 et 600 px, comme les publications officielles) et image rectangulaire 1200 × 600 (`lsr`). */
+export const pubSquareName = (m, n) => `${m.symbol}_univ_sqr-${n}x${n}.jpg`;
+export const pubWideName = (m) => `${m.symbol}_univ_lsr-1200x600.jpg`;
+export async function setPubSquare(m, file) {
+  for (const n of [120, 270, 600]) await addMedia(pubSquareName(m, n), await fitImage(file, n, n), { categoryType: 9, label: m.title });
+  changed('meta'); emit('media');
+}
+export async function setPubWide(m, file) { await addMedia(pubWideName(m), await fitImage(file, 1200, 600), { categoryType: 8, label: m.title }); changed('meta'); emit('media'); }
+export async function clearPubImages(m, which) {
+  const names = which === 'sqr' ? [120, 270, 600].map((n) => pubSquareName(m, n)) : [pubWideName(m)];
+  for (const n of names) if (S.media.has(n)) await removeMedia(n);
+  changed('meta'); emit('media');
+}

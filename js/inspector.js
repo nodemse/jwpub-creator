@@ -3,7 +3,7 @@ import { S, on, emit, changed, esc, doc } from './state.js';
 import { $, $$, dialog, val, field, select, area, check, toast, pickFile } from './ui.js';
 import { icon } from './icons.js';
 import { DOC_CLASSES, CATEGORIES, ATTRIBUTES, IMAGE_CATEGORIES, categoryFor } from './catalog.js';
-import { mediaUrl, saveMedia, addMedia, removeMedia, extOf, fitImage, loadDoc, flush, docTitle, downloadMedia, setDocThumb, clearDocThumb } from './project.js';
+import { mediaUrl, saveMedia, addMedia, removeMedia, extOf, fitImage, loadDoc, flush, docTitle, downloadMedia, setDocThumb, clearDocThumb, setPubSquare, setPubWide, clearPubImages, pubSquareName, pubWideName } from './project.js';
 import { WT_HUES, WT_SHADES, wtColorOf, wtRecolor } from './profiles.js';
 import { editLinkElement, editExtract } from './links.js';
 
@@ -121,7 +121,7 @@ const slotName = (m, slot) => (slot === 'cvr' ? `${m.symbol}_${m.languageSymbol}
 function renderPub(root) {
   const m = S.project.meta; const cat = categoryFor(m.publicationType, m.categorySymbol);
   const lang = S.meps?.language(m.mepsLanguageIndex);
-  const cover = S.media.get(slotName(m, 'cvr')), sq = S.media.get(slotName(m, 'sqr'));
+  const cover = S.media.get(slotName(m, 'cvr')), sq = S.media.get(pubSquareName(m, 270)) || S.media.get(slotName(m, 'sqr')), wide = S.media.get(pubWideName(m));
   const catOpts = CATEGORIES.map((c) => [`${c.type}|${c.symbols[0]}`, `${c.label}${c.type2 ? ' / ' + c.type2 : ''} (${c.symbols[0]})`]);
   root.innerHTML = `<h4>Titres</h4>
     ${field('Titre complet', 'p_title', m.title)}${field('Titre court', 'p_short', m.shortTitle)}
@@ -142,9 +142,11 @@ function renderPub(root) {
     <h4>Bible et numérotation</h4>
     ${select('Version biblique des citations', 'p_bv', [['NWTR', 'NWTR (révisée)'], ['NWT', 'NWT']], m.bibleVersion || 'NWTR')}
     ${check('La publication a des numéros de chapitre', 'p_chn', m.hasChapterNumbers)}${check('La publication a des numéros de section', 'p_sen', m.hasSectionNumbers)}
-    <h4>Couverture et vignette</h4>
+    <h4>Couverture et images</h4>
     <div class="two"><div>${cover ? `<img class="preview" style="max-height:120px" src="${mediaUrl(cover.name)}" alt="">` : '<div class="note">Pas de couverture</div>'}<button class="btn" id="p_cvr" style="width:100%">${icon('image', 16)}<span>Couverture…</span></button></div>
-    <div>${sq ? `<img class="preview" style="max-height:120px" src="${mediaUrl(sq.name)}" alt="">` : '<div class="note">Pas de vignette</div>'}<button class="btn" id="p_sqr" style="width:100%">${icon('image', 16)}<span>Vignette…</span></button></div></div>
+    <div>${sq ? `<img class="preview" style="max-height:120px" src="${mediaUrl(sq.name)}" alt="">` : '<div class="note">Pas d’image carrée</div>'}<button class="btn" id="p_sqr" style="width:100%">${icon('image', 16)}<span>Image carrée…</span></button>${sq ? `<div class="two" style="margin-top:4px"><button class="btn" id="p_sqr_dl">${icon('download', 14)}<span>Télécharger</span></button><button class="btn" id="p_sqr_rm">${icon('trash', 14)}<span>Retirer</span></button></div>` : ''}</div></div>
+    <div style="margin-top:8px">${wide ? `<img class="preview" style="max-height:100px" src="${mediaUrl(wide.name)}" alt="">` : '<div class="note">Pas d’image rectangulaire</div>'}<button class="btn" id="p_wide" style="width:100%">${icon('image', 16)}<span>Image rectangulaire (1200 × 600)…</span></button>${wide ? `<div class="two" style="margin-top:4px"><button class="btn" id="p_wide_dl">${icon('download', 14)}<span>Télécharger</span></button><button class="btn" id="p_wide_rm">${icon('trash', 14)}<span>Retirer</span></button></div>` : ''}</div>
+    <div class="note">L’image carrée est enregistrée en 120, 270 et 600 px (vignette de la publication) ; l’image rectangulaire en 1200 × 600 px. Les images sont recadrées au centre.</div>
     <h4>Avancé</h4>
     ${field('Numéro de build MEPS', 'p_build', m.mepsBuildNumber, { type: 'number' })}
     <div class="note">Le fichier généré se nomme <b>${esc(m.symbol)}_${esc(m.languageSymbol)}${m.issueTagNumber ? '_' + String(m.issueTagNumber).slice(0, 6) : ''}.jwpub</b>. Les propriétés de cette page sont enregistrées automatiquement.</div>`;
@@ -162,7 +164,12 @@ function renderPub(root) {
   $('#p_lang', root).addEventListener('click', async () => { if (await pickLanguage(m)) { renderPub(root); emit('meta'); changed('meta'); } });
   $('#p_attr', root).addEventListener('click', async () => { if (await pickAttributes(m)) { renderPub(root); changed('meta'); } });
   $('#p_cvr', root).addEventListener('click', async () => { const f = await pickFile('image/*'); if (!f) return; const name = slotName(m, 'cvr'); await addMedia(name, new Uint8Array(await f.arrayBuffer()), { categoryType: 15, label: m.title }); renderPub(root); });
-  $('#p_sqr', root).addEventListener('click', async () => { const f = await pickFile('image/*'); if (!f) return; const name = slotName(m, 'sqr'); await addMedia(name, await fitImage(f, 120, 120), { categoryType: 9, label: m.title }); renderPub(root); });
+  $('#p_sqr', root).addEventListener('click', async () => { const f = await pickFile('image/*'); if (!f) return; await setPubSquare(m, f); renderPub(root); toast('Image carrée enregistrée (120, 270, 600 px).'); });
+  $('#p_wide', root).addEventListener('click', async () => { const f = await pickFile('image/*'); if (!f) return; await setPubWide(m, f); renderPub(root); toast('Image rectangulaire enregistrée.'); });
+  $('#p_sqr_dl', root)?.addEventListener('click', () => downloadMedia(S.media.has(pubSquareName(m, 600)) ? pubSquareName(m, 600) : slotName(m, 'sqr')));
+  $('#p_wide_dl', root)?.addEventListener('click', () => downloadMedia(pubWideName(m)));
+  $('#p_sqr_rm', root)?.addEventListener('click', async () => { await clearPubImages(m, 'sqr'); if (S.media.has(slotName(m, 'sqr'))) await removeMedia(slotName(m, 'sqr')); renderPub(root); });
+  $('#p_wide_rm', root)?.addEventListener('click', async () => { await clearPubImages(m, 'wide'); renderPub(root); });
 }
 
 export async function pickLanguage(m) {
