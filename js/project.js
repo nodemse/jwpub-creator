@@ -124,3 +124,22 @@ export async function createProject(meta, over = {}) {
   return p;
 }
 export { categoryFor };
+
+// ------------------------------------------------------------------------------------------------ vignette de menu et téléchargement d'images
+/** Télécharge une image de la publication (fichier tel quel). `fileName` facultatif. */
+export function downloadMedia(name, fileName) {
+  const m = S.media.get(name); if (!m) return false;
+  const a = document.createElement('a'); const url = URL.createObjectURL(new Blob([m.bytes], { type: m.mime }));
+  a.href = url; a.download = fileName || (m.name.startsWith('thumb_') ? 'vignette.jpg' : m.name); document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000); return true;
+}
+/** Vignette carrée (600×600) affichée dans le menu de la publication pour ce document. */
+export async function setDocThumb(d, file) {
+  const name = `thumb_${d.id}.jpg`;
+  await addMedia(name, await fitImage(file, 600, 600), { categoryType: 9, label: d.title || '' });
+  d.thumb = name; changed('docmeta'); emit('docmeta'); emit('media');
+}
+export async function clearDocThumb(d) {
+  if (d.thumb) await removeMedia(d.thumb);
+  d.thumb = null; changed('docmeta'); emit('docmeta'); emit('media');
+}

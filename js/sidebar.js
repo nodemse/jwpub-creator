@@ -82,7 +82,7 @@ export function renderMenu() {
     const r = document.createElement('div'); r.className = `tree-row ${kind}`; r.style.marginLeft = depth * 14 + 'px'; r.dataset.id = n.id;
     const act = (a, ic, t) => `<button class="mini" data-a="${a}" title="${t}">${icon(ic, 15)}</button>`;
     r.innerHTML = `<div class="tr-main"><span class="grip">${icon('grip', 14)}</span><span class="kind">${kind === 'tab' ? 'onglet' : kind === 'group' ? 'groupe' : 'doc'}</span><textarea rows="1" aria-label="Titre" spellcheck="false">${esc(n.title)}</textarea></div>
-      ${kind === 'doc' ? `<div class="tr-sub">${esc(docTitle(n.docId))}</div>` : ''}
+      ${kind === 'doc' ? `<div class="tr-sub">${(() => { const dd = S.project.docs.find((x) => x.id === n.docId); return dd?.thumb && S.media.get(dd.thumb) ? `<img src="${mediaUrl(dd.thumb)}" alt="" title="Vignette du menu" style="width:22px;height:22px;object-fit:cover;border-radius:4px;vertical-align:middle;margin-right:6px">` : ''; })()}${esc(docTitle(n.docId))}</div>` : ''}
       <div class="tr-acts">${kind === 'doc' ? act('go', 'doc', 'Ouvrir ce document') : ''}${act('up', 'up', 'Monter')}${act('down', 'down', 'Descendre')}${act('in', 'indent', 'Mettre dans le groupe précédent')}${act('out', 'outdent', 'Sortir du groupe')}${kind !== 'doc' ? act('addg', 'plus', kind === 'tab' ? 'Ajouter un groupe ici' : 'Ajouter un sous-groupe') : ''}${act('del', 'close', 'Retirer du menu')}</div>`;
     const grip = r.querySelector('.grip'); grip.addEventListener('mousedown', () => { r.draggable = true; }); grip.addEventListener('mouseup', () => { r.draggable = false; });
     const ta = r.querySelector('textarea');
@@ -181,11 +181,12 @@ export function renderMedia() {
   imgs.sort((a, b) => a.name.localeCompare(b.name)).forEach((m) => {
     const r = document.createElement('div'); r.className = 'row' + (S.sel.image === m.name ? ' active' : ''); r.draggable = true; r.title = 'Glissez dans le document pour l’insérer';
     r.innerHTML = `<img class="thumb" src="${mediaUrl(m.name)}" alt=""><span class="t"><b>${esc(m.label || m.name)}</b><small>${esc(m.name)} · ${m.width || '?'}×${m.height || '?'}</small></span>
-      <span class="acts show"><button class="mini" data-a="ins" title="Insérer dans le document à la position du curseur">${icon('plus', 16)}</button><button class="mini" data-a="del" title="Supprimer l’image">${icon('trash', 15)}</button></span>`;
+      <span class="acts show"><button class="mini" data-a="ins" title="Insérer dans le document à la position du curseur">${icon('plus', 16)}</button><button class="mini" data-a="dl" title="Télécharger l’image">${icon('download', 15)}</button><button class="mini" data-a="del" title="Supprimer l’image">${icon('trash', 15)}</button></span>`;
     r.addEventListener('dragstart', (e) => { e.dataTransfer.setData('application/x-jw-media', m.name); e.dataTransfer.setData('text/plain', m.name); e.dataTransfer.effectAllowed = 'copy'; });
     r.addEventListener('click', async (e) => {
       const a = e.target.closest('button')?.dataset.a;
       if (a === 'ins') return insertMediaInDoc(m.name);
+      if (a === 'dl') { const { downloadMedia } = await import('./project.js'); return downloadMedia(m.name); }
       if (a === 'del') { if (confirm(`Supprimer « ${m.name} » ?`)) { const { removeMedia } = await import('./project.js'); await removeMedia(m.name); } return; }
       selectMedia(m.name);
     });
@@ -308,7 +309,7 @@ export function initSidebar() {
   initResize();
   $$('#rail button').forEach((b) => b.addEventListener('click', async () => { if (b.dataset.tab === 'catalog') { const { openCatalog } = await import('./library.js'); return openCatalog(); } showTab(b.dataset.tab); }));
   const all = () => { renderDocs(); renderBlocks(); renderMenu(); renderMedia(); renderExtracts(); renderSearch(); renderStruct(); };
-  on('project', all); on('doc', () => { renderDocs(); }); on('menu', renderMenu); on('media', renderMedia); on('selection', () => { if (pane('media').classList.contains('active')) renderMedia(); });
+  on('project', all); on('doc', () => { renderDocs(); }); on('menu', renderMenu); on('media', () => { renderMedia(); renderMenu(); }); on('selection', () => { if (pane('media').classList.contains('active')) renderMedia(); });
   on('extracts', renderExtracts); on('medialinks', renderMedia);
   on('changed', (w) => { if (w === 'docmeta') renderDocs(); });
 }

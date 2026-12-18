@@ -96,6 +96,11 @@ export async function importJwpub(file, SQL, meps = null) {
       const sz = imageSize(bytes), r = mrows.get(name);
       media.push({ name, bytes, mime: mimeFor(name), width: sz?.width || null, height: sz?.height || null, categoryType: r?.CategoryType ?? 8, label: r?.Label ?? '', caption: r?.Caption ?? '', creditLine: r?.CreditLine ?? '', suppressZoom: !!r?.SuppressZoom, sizeConstraint: r?.SizeConstraint ?? '' });
     }
+    // vignettes de menu : « {MepsDocumentId}_univ_sqr.jpg » -> propriété `thumb` du document
+    for (const d of docs) {
+      const mi = d.mepsDocumentId ? media.findIndex((m) => m.name === `${d.mepsDocumentId}_univ_sqr.jpg`) : -1;
+      if (mi >= 0) { media[mi].name = `thumb_${d.id}.jpg`; media[mi].categoryType = 9; d.thumb = media[mi].name; }
+    }
     return { meta, docs, menu, extracts, media };
   } finally { db.close(); }
 }

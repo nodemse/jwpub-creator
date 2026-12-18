@@ -290,6 +290,17 @@ export async function buildJwpub(project, media, opts) {
     if (di >= 0) run('INSERT INTO DocumentMultimedia (DocumentId, MultimediaId, BeginParagraphOrdinal, EndParagraphOrdinal) VALUES (?, ?, ?, ?)', [di, id, cat === 15 ? 1 : null, cat === 15 ? 1 : null]);
   }
 
+  // vignettes carrées des documents (image du menu) : Multimedia de catégorie 9 « {MepsDocumentId}_univ_sqr.jpg » rattachée au document, comme l'officiel
+  const extraFiles = {};
+  docs.forEach((d, di) => {
+    const mf = d.thumb && media.get(d.thumb); if (!mf) return;
+    const fname = `${mepsIds[di]}_univ_sqr.jpg`; const sz = imageSize(mf.bytes);
+    const id = run(`INSERT INTO Multimedia (DataType, MajorType, MinorType, Width, Height, MimeType, Label, Caption, CreditLine, CategoryType, FilePath, MepsLanguageIndex, IssueTagNumber, SuppressZoom) VALUES (0, 1, 1, ?, ?, ?, ?, '', '', 9, ?, NULL, 0, 0)`,
+      [mf.width || sz?.width || null, mf.height || sz?.height || null, mf.mime, mf.label || d.title || meta.title, fname]);
+    run('INSERT INTO DocumentMultimedia (DocumentId, MultimediaId, BeginParagraphOrdinal, EndParagraphOrdinal) VALUES (?, ?, NULL, NULL)', [di, id]);
+    extraFiles[fname] = mf.bytes;
+  });
+
   // ---------------------------------------------------------------------------------------------------- index de recherche
   const sIndex = buildSearchIndex(processed.map((p, i) => ({ textUnitId: i, paras: p.searchParas })));
   writeSearchIndex(run, sIndex);
@@ -302,6 +313,7 @@ export async function buildJwpub(project, media, opts) {
   const used = new Set(processed.flatMap((p) => p.media.map((m) => m.fileName)));
   const contents = { [dbName]: [dbBytes, { level: 0 }] };
   for (const [name, mf] of media) if (used.has(name) || manifestImageType(name)) contents[name] = [mf.bytes, { level: 0 }];
+  for (const [name, bytes] of Object.entries(extraFiles)) contents[name] = [bytes, { level: 0 }];
   const contentsZip = fflate.zipSync(contents);
   const expanded = Object.values(contents).reduce((s, [b]) => s + b.length, 0);
 

@@ -3,7 +3,7 @@ import { S, on, emit, changed, esc, doc } from './state.js';
 import { $, $$, dialog, val, field, select, area, check, toast, pickFile } from './ui.js';
 import { icon } from './icons.js';
 import { DOC_CLASSES, CATEGORIES, ATTRIBUTES, IMAGE_CATEGORIES, categoryFor } from './catalog.js';
-import { mediaUrl, saveMedia, addMedia, removeMedia, extOf, fitImage, loadDoc, flush, docTitle } from './project.js';
+import { mediaUrl, saveMedia, addMedia, removeMedia, extOf, fitImage, loadDoc, flush, docTitle, downloadMedia, setDocThumb, clearDocThumb } from './project.js';
 import { WT_HUES, WT_SHADES, wtColorOf, wtRecolor } from './profiles.js';
 import { editLinkElement, editExtract } from './links.js';
 
@@ -29,6 +29,11 @@ function renderDoc(root) {
     ${field('Sur-titre (contexte)', 'd_ctx', D('contextTitle'), { hint: 'ex. « SEMAINE DU 7 AU 13 DÉCEMBRE ».' })}
     ${field('Titre vedette', 'd_ft', D('featureTitle'))}
     <div class="two">${field('Sous-titre', 'd_sub', D('subtitle'))}${field('Sous-titre vedette', 'd_fsub', D('featureSubtitle'))}</div>
+    <h4>Vignette dans le menu</h4>
+    <div class="thumbbox">${d.thumb && S.media.get(d.thumb) ? `<img class="preview" style="width:120px;height:120px;object-fit:cover;border-radius:6px" src="${mediaUrl(d.thumb)}" alt="">` : '<div class="note">Aucune image carrée. Elle s’affichera à côté du titre dans le menu de la publication.</div>'}
+      <div class="two" style="margin-top:6px"><button class="btn" id="d_thumb">${icon('image', 16)}<span>${d.thumb ? 'Remplacer…' : 'Ajouter une image…'}</span></button>${d.thumb ? `<button class="btn" id="d_thumb_dl">${icon('download', 16)}<span>Télécharger</span></button>` : '<span></span>'}</div>
+      ${d.thumb ? `<button class="btn" id="d_thumb_rm" style="width:100%;margin-top:6px;color:var(--danger)">${icon('trash', 16)}<span>Retirer la vignette</span></button>` : ''}
+      <div class="note">Image carrée : l’image choisie est recadrée au centre et réduite à 600 × 600 px.</div></div>
     <h4>Classification</h4>
     ${select('Classe du document', 'd_kind', [...DOC_CLASSES, ...(DOC_CLASSES.some((c) => c[0] === String(d.kind)) ? [] : [[d.kind, `Classe ${d.kind}`]])], d.kind)}
     <div class="two">${field('Type', 'd_type', D('type') || 0, { type: 'number' })}${field('Présentation', 'd_pres', d.preferredPresentation || 'text')}</div>
@@ -38,6 +43,9 @@ function renderDoc(root) {
     <h4>Identifiant</h4>
     ${field('Identifiant MEPS du document', 'd_meps', D('mepsDocumentId'), { type: 'number', placeholder: 'automatique', hint: 'Sert dans les liens entre publications. Vide = numéro automatique.' })}
     <div class="note">${S.project.docs.length} document(s) · position ${S.index + 1}</div>`;
+  $('#d_thumb', root).addEventListener('click', async () => { const f = await pickFile('image/*'); if (!f) return; await setDocThumb(d, f); renderDoc(root); toast('Vignette enregistrée.'); });
+  $('#d_thumb_dl', root)?.addEventListener('click', () => downloadMedia(d.thumb, `${(d.title || 'document').replace(/[^\w\-]+/g, '_').slice(0, 40)}_vignette.jpg`));
+  $('#d_thumb_rm', root)?.addEventListener('click', async () => { await clearDocThumb(d); renderDoc(root); });
   if ($('#wtc', root)) drawColors($('#wtc', root));
   function drawColors(box) {
     const cur = wtColorOf(d.html);
@@ -70,6 +78,7 @@ function renderImage(root) {
     ${select('Catégorie de l’image', 'i_cat', IMAGE_CATEGORIES, m.categoryType ?? 8)}
     ${field('Contrainte de taille', 'i_size', m.sizeConstraint || '', { placeholder: 'aucune', hint: 'ex. « w »  ou  « t »  (facultatif)' })}
     ${check('Désactiver le zoom au toucher', 'i_zoom', m.suppressZoom)}
+    <button class="btn" id="i_dl" style="width:100%;margin-bottom:8px">${icon('download', 16)}<span>Télécharger l’image</span></button>
     <div class="two"><button class="btn" id="i_replace">${icon('replace', 16)}<span>Remplacer</span></button>${inDoc ? `<button class="btn" id="i_remove" style="color:var(--danger)">${icon('trash', 16)}<span>Retirer du texte</span></button>` : `<button class="btn" id="i_insert">${icon('plus', 16)}<span>Insérer au curseur</span></button>`}</div>
     <button class="btn" id="i_delete" style="margin-top:8px;width:100%;color:var(--danger)">${icon('trash', 16)}<span>Supprimer l’image de la publication</span></button>`;
   const upd = (k, post) => (v) => { m[k] = v; saveMedia(name); changed(); post && post(v); };
@@ -77,6 +86,7 @@ function renderImage(root) {
     i_label: upd('label'), i_credit: upd('creditLine'), i_cat: (v) => { m.categoryType = +v; saveMedia(name); changed(); }, i_size: upd('sizeConstraint'), i_zoom: upd('suppressZoom'),
     i_cap: (v) => { m.caption = v; saveMedia(name); if (inDoc) S.editor.setImageCaption(name, v); changed(); },
   });
+  $('#i_dl', root).addEventListener('click', () => downloadMedia(name));
   $('#i_replace', root).addEventListener('click', async () => {
     const f = await pickFile('image/*'); if (!f) return;
     await addMedia(name, new Uint8Array(await f.arrayBuffer())); S.editor.refreshImages(); refresh(); toast('Image remplacée.');
