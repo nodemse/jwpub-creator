@@ -1,9 +1,13 @@
 name: Applications (Windows + Android)
 
+# Se lance tout seul à chaque modification de l'application, et publie la dernière version dans Releases (« Dernière version »).
 on:
   workflow_dispatch:
   push:
+    branches: [main]
+    paths: ['js/**', 'css/**', '*.html', 'assets/**', 'i18n/**', 'vendor/**', 'desktop/**', 'mobile/**', 'tools/stage_www.js', '.github/workflows/apps.yml']
     tags: ['v*']
+concurrency: { group: apps, cancel-in-progress: true }
 
 permissions:
   contents: write
@@ -53,7 +57,7 @@ jobs:
         working-directory: mobile/android
         run: ./gradlew assembleDebug --no-daemon
       - name: Nommer
-        run: mkdir -p out && cp android/app/build/outputs/apk/debug/app-debug.apk out/JWPUB-Creator-${GITHUB_RUN_NUMBER}.apk
+        run: mkdir -p out && cp android/app/build/outputs/apk/debug/app-debug.apk out/JWPUB-Creator.apk
       - uses: actions/upload-artifact@v4
         with: { name: android, path: mobile/out/*.apk }
 
@@ -64,12 +68,10 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with: { path: dist }
-      - uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('build-{0}', github.run_number) }}
-          name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('Build {0}', github.run_number) }}
-          target_commitish: ${{ github.sha }}
-          prerelease: ${{ !startsWith(github.ref, 'refs/tags/') }}
-          files: |
-            dist/windows/*.exe
-            dist/android/*.apk
+      - name: Publier (Dernière version, ou version étiquetée)
+        env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then TAG="$GITHUB_REF_NAME"; TITLE="$GITHUB_REF_NAME"; FLAGS=""
+          else TAG=latest; TITLE="Dernière version"; FLAGS="--prerelease"; gh release delete latest --cleanup-tag --yes || true; fi
+          gh release create "$TAG" dist/windows/*.exe dist/android/*.apk --title "$TITLE" $FLAGS --target "$GITHUB_SHA" \
+            --notes "Construit automatiquement par GitHub Actions à partir du commit ${GITHUB_SHA::7}. Windows : JWPUB-Creator-Setup.exe — Android : JWPUB-Creator.apk."

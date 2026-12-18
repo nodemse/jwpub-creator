@@ -1,6 +1,7 @@
 // Insertion d'un cantique : numéro → titre automatique → lien (extrait) vers le cantique, comme dans les publications officielles.
 // Aucun téléchargement n'est nécessaire : le titre et l'identifiant du cantique sont intégrés (français). Si le recueil « sjj »
 // a été ouvert dans l'app, l'extrait contient en plus le texte complet du cantique.
+import { isApp } from './net.js';
 import { S, esc, changed, emit } from './state.js';
 import { $, dialog, toast, pickFile } from './ui.js';
 import * as api from './jwapi.js';
@@ -66,7 +67,9 @@ export async function pickSong() {
     onOpen: () => {
       $('#sg_n').focus();
       const st = () => { $('#sg_s').textContent = pub ? 'Recueil de cantiques importé : les extraits contiendront le texte complet.' : 'Recueil de cantiques non importé : les extraits ne contiennent que le titre. Téléchargez le recueil puis importez-le pour avoir le texte.'; }; st();
-      $('#sg_dl').addEventListener('click', async () => { try { const r = await api.pubFiles({ key: 'sjj', lang: S.project.meta.languageSymbol || 'F', format: 'JWPUB' }); const f = r.files[0]; if (!f) return toast('Recueil introuvable pour cette langue.'); api.openDownload(f.url); toast('Téléchargement lancé : importez ensuite le fichier ici.'); } catch (e) { toast(e.message); } });
+      const autoSjj = async () => { try { const r = await api.pubFiles({ key: 'sjj', lang: S.project.meta.languageSymbol || 'F', format: 'JWPUB' }); const f = r.files[0]; if (!f) return toast('Recueil introuvable pour cette langue.'); const { downloadToLibrary } = await import('./library.js'); const p = await downloadToLibrary(f.url, 'le recueil de cantiques'); if (!p) return; pub = p; cache = null; const n = upgradeSongExtracts(p); st(); toast(`Recueil téléchargé${n ? ` — ${n} extrait(s) complété(s)` : ''}.`); } catch (e) { toast(e.message); } };
+      if (isApp()) { $('#sg_imp').hidden = true; $('#sg_dl').textContent = 'Télécharger le recueil (sjj)'; if (!pub) autoSjj(); }
+      $('#sg_dl').addEventListener('click', () => autoSjj());
       $('#sg_imp').addEventListener('click', async () => { const f = await pickFile('.jwpub'); if (!f) return; try { const p = await openPubFile(f); if (p.meta.symbol !== 'sjj') return toast('Ce fichier n’est pas le recueil de cantiques (sjj).'); pub = p; cache = null; const n = upgradeSongExtracts(p); st(); toast(`Recueil importé${n ? ` — ${n} extrait(s) complété(s)` : ''}.`); } catch (e) { toast(e.message); } });
       $('#sg_n').addEventListener('input', () => { const n = +$('#sg_n').value; chosen = n ? lookup(pub, n) : null; $('#sg_t').value = chosen ? chosen.title : ''; $('#sg_h').textContent = !n ? '' : chosen ? 'Le cantique sera relié à son extrait.' : 'Cantique inconnu : le titre sera inséré sans lien.'; });
     },

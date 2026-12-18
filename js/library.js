@@ -59,9 +59,11 @@ async function pubsTab(root) {
       const files = res.flatMap((r) => r.files); st.files = files; const F = $('#c_files'); if (!F) return;
       const jw = files.filter((f) => f.format === 'JWPUB')[0];
       F.innerHTML = `<div class="vcard" style="border:0;padding:0">${res[0].image ? `<img src="${esc(res[0].image)}" alt="" style="height:70px;width:auto">` : ''}<div class="t">
-        <div class="btns">${jw ? `<button class="sm" data-a="dl" data-i="${files.indexOf(jw)}">Télécharger .jwpub (${api.fmtSize(jw.size)})</button><button class="sm" data-a="open">Ouvrir un .jwpub téléchargé…</button><button class="sm" data-a="addlib" title="Télécharger et ajouter à la bibliothèque d’extraits">Ajouter à ma bibliothèque</button><button class="sm" data-a="edit" title="Importer cette publication dans l’éditeur pour la modifier">Modifier dans l’éditeur</button><button class="sm" data-a="trans" title="Importer puis traduire dans une autre langue">Traduire…</button>` : '<span class="hint">Pas de .jwpub pour cette publication/langue.</span>'}
+        <div class="btns">${jw ? (isApp()
+          ? `<button class="sm primary" data-a="extract" title="Télécharge la publication si besoin, puis choisissez le passage à extraire">Extraire un passage</button><button class="sm" data-a="edit">Modifier dans l’éditeur</button><button class="sm" data-a="trans">Traduire…</button><button class="sm" data-a="addlib" title="Télécharger et garder dans la bibliothèque">Ajouter à ma bibliothèque</button>`
+          : `<button class="sm" data-a="dl" data-i="${files.indexOf(jw)}">Télécharger .jwpub (${api.fmtSize(jw.size)})</button><button class="sm" data-a="open">Ouvrir un .jwpub téléchargé…</button><button class="sm" data-a="addlib" title="Télécharger et ajouter à la bibliothèque d’extraits">Ajouter à ma bibliothèque</button><button class="sm" data-a="edit" title="Importer cette publication dans l’éditeur pour la modifier">Modifier dans l’éditeur</button><button class="sm" data-a="trans" title="Importer puis traduire dans une autre langue">Traduire…</button>`) : '<small>Pas de .jwpub pour cette publication.</small>'}</div>
         ${files.filter((f) => f.format !== 'JWPUB').slice(0, 8).map((f) => `<button class="sm" data-a="dl" data-i="${files.indexOf(f)}">Télécharger ${f.format}${f.title && f.title !== 'Standard' ? ' · ' + esc(f.title.slice(0, 22)) : ''} (${api.fmtSize(f.size)})</button>`).join('')}</div>
-        <div class="hint" style="margin-top:6px">1. Téléchargez le .jwpub. 2. « Ouvrir un .jwpub téléchargé » le lit ici (rien n’est envoyé). 3. Sélectionnez un passage pour en faire un extrait, une citation ou un document.</div></div></div>
+        <div class="hint" style="margin-top:6px">${isApp() ? 'Tout se télécharge et s’ouvre ici automatiquement : rien à importer.' : '1. Téléchargez le .jwpub. 2. « Ouvrir un .jwpub téléchargé » le lit ici (rien n’est envoyé). 3. Sélectionnez un passage pour en faire un extrait, une citation ou un document. (Les applications Windows et Android font tout automatiquement.)'}</div></div></div>
         <div id="c_lib"></div>`;
       const key = (await store.listPubs()).filter((r) => r.meta.symbol === (p.symbol || p.key) || r.meta.symbol === p.key);
       if (key.length) $('#c_lib').innerHTML = `<div class="hint">Déjà ouvertes : ${key.map((r) => `<button class="sm" data-a="lib" data-k="${esc(r.key)}">${esc(r.title.slice(0, 40))}</button>`).join(' ')}</div>`;
@@ -69,7 +71,17 @@ async function pubsTab(root) {
   };
   $('#c_detail').addEventListener('click', async (e) => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.a === 'dl') { const f = st.files[+b.dataset.i]; api.openDownload(f.url); toast('Téléchargement lancé dans le navigateur.'); }
+    if (b.dataset.a === 'dl') {
+      const f = st.files[+b.dataset.i]; const name = f.url.split('/').pop().split('?')[0];
+      if (window.Capacitor?.isNativePlatform?.() && f.size < 150e6) { try { const { download } = await import('./ui.js'); download(await fetchBytes(f.url, { onProgress: progressToast }), name); } catch (err) { toast('Téléchargement impossible : ' + err.message, 6000, 'error'); } }
+      else { api.openDownload(f.url); toast('Téléchargement lancé.'); }
+    }
+    if (b.dataset.a === 'extract') {
+      const p = st.selPub; const jw = (st.files || []).find((f) => f.format === 'JWPUB'); if (!jw) return;
+      const have = (await store.listPubs()).find((r) => r.meta.symbol === (p.symbol || p.key) && Number(r.meta.issueTag || 0) === Number(p.issue || 0) && r.meta.langIndex === langId());
+      let key = have?.key; if (!key) { const pub = await downloadToLibrary(jw.url, p.title); if (!pub) return; key = pubKey(pub.meta); }
+      st.next = { type: 'extract', key }; closeDlg(); return;
+    }
     if (b.dataset.a === 'open') { const f = await pickFile('.jwpub'); if (f) st.next = { type: 'extract', file: f }; closeDlg(); }
     if (b.dataset.a === 'lib') { st.next = { type: 'extract', key: b.dataset.k }; closeDlg(); }
     if (b.dataset.a === 'addlib') { const jw = (st.files || []).find((f) => f.format === 'JWPUB'); if (jw) { await downloadToLibrary(jw.url, st.selPub?.title); detail(); } return; }

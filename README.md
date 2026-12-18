@@ -57,7 +57,7 @@ Fabrique `nwtstyi_F.jwpub` (Bible d’étude TMN + ligne interlinéaire françai
 ## Applications Windows et Android
 Les mêmes écrans que la version web, avec en plus le **téléchargement automatique** des publications jw.org (Bible d'étude, cantiques, livres…) vers la bibliothèque locale : plus besoin de les télécharger puis de les rouvrir à la main.
 
-- **Windows** (`desktop/`, Electron) : installateur `JWPUB-Creator-Setup-<version>.exe`. Menu *Fichier* : éditeur complet ou traduction seule.
-- **Android** (`mobile/`, Capacitor) : `JWPUB-Creator-<n>.apk` (signé avec la clé de débogage : autoriser « sources inconnues » pour l'installer). Les fichiers produits sont envoyés vers le partage Android (Fichiers, Drive…).
-- Construction : workflow GitHub Actions *Applications* (lancement manuel ou étiquette `v*`) → publié dans *Releases*. Localement : `cd desktop && npm install && npm start`.
+- **Windows** (`desktop/`, Electron) : installateur `JWPUB-Creator-Setup.exe`. Menu *Fichier* : éditeur complet ou traduction seule.
+- **Android** (`mobile/`, Capacitor) : `JWPUB-Creator.apk` (signé avec la clé de débogage : autoriser « sources inconnues » pour l'installer). Les fichiers produits sont envoyés vers le partage Android (Fichiers, Drive…).
+- Construction : **uniquement par GitHub Actions** (workflow *Applications*), automatique à chaque modification de l'application sur `main` → publié dans *Releases › Dernière version*. Aucune construction en local. Localement : `cd desktop && npm install && npm start`.
 - Les projets et la bibliothèque restent sur l'appareil (IndexedDB), comme dans le navigateur.

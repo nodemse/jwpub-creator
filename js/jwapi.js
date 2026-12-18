@@ -46,4 +46,4 @@ export const videoFiles = (m) => (m.files || []).filter((f) => f.mimetype === 'v
 export const fmtSize = (n) => (n > 1e9 ? (n / 1e9).toFixed(1) + ' Go' : n > 1e6 ? (n / 1e6).toFixed(1) + ' Mo' : Math.round((n || 0) / 1e3) + ' Ko');
 export const fmtDur = (s) => { s = Math.round(s || 0); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
 /** Lien vers un fichier (téléchargement normal du navigateur). */
-export function openDownload(url) { const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener'; a.download = ''; document.body.append(a); a.click(); a.remove(); }
+export function openDownload(url) { if (window.Capacitor?.isNativePlatform?.()) { window.open(url, '_system'); return; } const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener'; a.download = ''; document.body.append(a); a.click(); a.remove(); }
