@@ -118,7 +118,7 @@ async function newProjectDialog() {
       ${f.includes('bibleVersion') ? select('Version pour les citations', 'n_bv', [['NWTR', 'Traduction du monde nouveau (révisée)'], ['NWT', 'Traduction du monde nouveau (1984)']], 'NWTR') : ''}
       <label class="fld"><span>Langue</span><select id="n_lang">${popularLangs.map((id) => langs.find((l) => l.id === id)).filter(Boolean).map(opt).join('')}<option disabled>──────────</option>${langs.map(opt).join('')}</select></label>`;
   };
-  const r = await dialog(`<h3>Nouvelle publication</h3><div id="n_prof" class="profile-groups">${PROFILE_GROUPS.map((g) => { const ps = PROFILES.filter((q) => q.group === g); return ps.length ? `<div class="pg-title">${esc(g)}</div><div class="profile-grid">${ps.map((p) => `<div class="pcard ${p === prof ? 'sel' : ''}" data-p="${p.id}"><div class="em">${p.em}</div><b>${esc(p.label)}</b><small>${esc(p.desc)}</small></div>`).join('')}</div>` : ''; }).join('')}</div><div id="n_fields">${fieldsHtml()}</div>
+  const r = await dialog(`<h3>Nouvelle publication</h3><div id="n_prof" class="profile-groups">${PROFILE_GROUPS.map((g) => { const ps = PROFILES.filter((q) => q.group === g); return ps.length ? `<div class="pg-title">${esc(g)}</div><div class="profile-grid">${ps.map((p) => `<div class="pcard ${p === prof ? 'sel' : ''}" data-p="${p.id}"><b>${esc(p.label)}</b><small>${esc(p.desc)}</small></div>`).join('')}</div>` : ''; }).join('')}</div><div id="n_fields">${fieldsHtml()}</div>
     <p class="hint">Le type choisit la structure de départ, les blocs « Insérer » et l’onglet « Structure ». Tout reste modifiable ensuite.</p>`, undefined, {
     wide: true,
     onOpen: (d) => {
@@ -147,6 +147,7 @@ async function openFile() {
     if (!r) throw new Error('Fichier non reconnu (attendu : .jwpub ou sauvegarde de projet .zip).');
     await createProject(r.meta, { docs: r.docs, menu: r.menu, extracts: r.extracts, media: r.media });
     setupBible(); toast(`« ${r.meta.title} » ouvert : ${r.docs.length} document(s).`);
+    if (document.body.dataset.mode === 'translate') { const { openTranslateDialog } = await import('./translate.js'); await openTranslateDialog(); }
   } catch (e) { console.error(e); toast('Ouverture impossible : ' + e.message, 6000, 'error'); }
 }
 $('#btnOpen').addEventListener('click', openFile);
@@ -177,7 +178,7 @@ $('#btnGenerate').addEventListener('click', async () => {
     const r = await buildJwpub({ meta: S.project.meta, docs: S.project.docs, menu: S.project.menu, extracts: S.project.extracts }, S.media, { SQL: S.SQL, parser: S.parser, resolveVerse: S.resolveVerse });
     const bad = r.issues.some((i) => i.error);
     download(r.jwpub, r.fileName); toast('', 1);
-    await dialog(`<h3>${bad ? 'Généré avec des erreurs' : 'Publication générée ✔'}</h3>
+    await dialog(`<h3>${bad ? 'Généré avec des erreurs' : 'Publication générée'}</h3>
       <p><b>${esc(r.fileName)}</b> · ${(r.jwpub.length / 1024).toFixed(0)} Ko · ${((performance.now() - t0) / 1000).toFixed(1)} s<br>${r.stats.words} mots indexés pour la recherche · ${r.stats.extracts} extrait(s).</p>
       <p class="hint">Le téléchargement a démarré. Importez le fichier dans Everary avec « Importer une publication ».</p>
       ${r.issues.length ? `<b>Remarques :</b><ul class="issues">${r.issues.map((i) => `<li class="${i.error ? 'error' : ''}">${i.doc ? '[' + esc(i.doc) + '] ' : ''}${esc(i.msg)}</li>`).join('')}</ul>` : ''}`,
@@ -195,7 +196,9 @@ initSidebar(); initInspector(); initTranslate();
   S.SQL = await initSqlJs({ locateFile: (f) => `vendor/${f}` });
   const list = await store.listProjects();
   const last = list.find((p) => p.id === localStorage.getItem('jwc.last')) || list[0];
-  if (last) await openProject(last); else await createProject({ ...defaultMeta(), title: 'Ma première publication', shortTitle: 'Ma première publication' });
+  const trMode = document.body.dataset.mode === 'translate';
+  if (trMode) { const lastTr = list.find((p) => p.id === localStorage.getItem('jwc.last') && p.translation); if (lastTr) await openProject(lastTr); showTab('translate'); }
+  else if (last) await openProject(last); else await createProject({ ...defaultMeta(), title: 'Ma première publication', shortTitle: 'Ma première publication' });
   setupBible();
   window.__app = { S, buildJwpub, importJwpub, createProject, openProject, save, flush, addMedia, loadDoc }; // pour les tests
   // base MEPS (langues, livres bibliques, versets) : chargée en arrière-plan

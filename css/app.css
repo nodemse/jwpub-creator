@@ -209,3 +209,92 @@ body.cc-theme--dark #tr-bar { background: #1f2a3a; }
 #tr-bar[hidden] { display: none; } #tr-bar .spacer { flex: 1; } #tr-prog { width: 110px; height: 8px; }
 .trdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-left: 6px; background: #bbb; } .trdot.mt { background: #e6a117; } .trdot.ok { background: #3a9d5d; }
 @media (max-width: 760px) { #ed-split { flex-direction: column; } #src-scroll { border-right: 0; border-bottom: 2px solid var(--line); max-height: 40%; } }
+
+/* =====================================================================================================================
+   Thème « pro » : sobre, dense, plat. Surcharge les styles précédents (placé en dernier).
+   ===================================================================================================================== */
+:root {
+  --accent: #2b59c3; --accent-2: #2249a3; --accent-soft: rgba(43,89,195,.10);
+  --bg: #fff; --bg-2: #f5f6f8; --bg-3: #eaecf0; --fg: #1d2330; --fg-2: #646d7d; --line: #dde1e7;
+  --r: 6px; --shadow: 0 8px 28px rgba(16,24,40,.16); --top: 46px;
+  --nav: #182033; --nav-fg: #e7ebf3; --nav-line: #2a3550;
+}
+body.cc-theme--dark { --accent: #7c9cf0; --accent-2: #9db4f5; --accent-soft: rgba(124,156,240,.14); --bg: #12151b; --bg-2: #181c24; --bg-3: #212631; --line: #2a303c; --nav: #0e1118; --nav-line: #232a38; }
+body { font: 13px/1.4 Inter, 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif; -webkit-font-smoothing: antialiased; letter-spacing: .005em; }
+.btn, .ib, .sm, .chip { border-radius: var(--r); border-color: var(--line); font-weight: 500; }
+.btn { height: 30px; padding: 0 11px; } .ib { width: 30px; height: 30px; } .sm { height: 26px; padding: 0 9px; font-size: 12px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); font-weight: 600; box-shadow: none; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+
+/* barre du haut : bandeau sombre */
+#topbar { background: var(--nav); color: var(--nav-fg); border-bottom: 0; gap: 6px; padding: 0 10px; }
+#topbar .btn, #topbar .ib, #topbar .chip { background: transparent; border-color: var(--nav-line); color: var(--nav-fg); }
+#topbar .btn:hover, #topbar .ib:hover, #topbar .chip:hover { background: rgba(255,255,255,.07); }
+#topbar .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; } #topbar .btn.primary:hover { background: var(--accent-2); }
+#topbar .chip small { color: #8f9bb3; } .brand { font-size: 13.5px; letter-spacing: .02em; gap: 9px; } .brand b { font-weight: 650; }
+.logo { width: 24px; height: 24px; border-radius: 5px; background: var(--accent); color: #fff; }
+#topbar a.btn { color: var(--nav-fg); }
+.savestate { font-size: 10px; }
+
+/* rail : icônes seules */
+#rail { width: 48px; padding: 6px 4px; gap: 2px; background: var(--bg-2); }
+#rail button { position: relative; padding: 9px 0; border-radius: var(--r); } #rail button span { display: none; }
+#rail button.active { background: var(--accent-soft); color: var(--accent); } #rail button.active::before { content: ''; position: absolute; left: -4px; top: 8px; bottom: 8px; width: 3px; border-radius: 2px; background: var(--accent); }
+#side { width: var(--side-w, 320px); }
+.pane-head { padding: 9px 12px; } .pane-head h3 { font-size: 11.5px; text-transform: uppercase; letter-spacing: .07em; color: var(--fg-2); font-weight: 650; }
+.row { border-radius: var(--r); padding: 6px 8px; } .row.active { background: var(--accent-soft); border-color: transparent; box-shadow: inset 2px 0 0 var(--accent); }
+.row .t b { font-weight: 550; }
+.tree-row { border-radius: var(--r); } .tree-row.tab .kind { background: var(--accent); }
+.listbox { border-radius: var(--r); } .listbox > div.sel { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }
+.blk-cat { text-transform: uppercase; font-size: 11px; letter-spacing: .06em; color: var(--fg-2); }
+.blk-cat span::before { content: ''; display: inline-block; width: 5px; height: 5px; margin: 0 8px 2px 2px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform .12s; }
+.blk-cat.open span::before { transform: rotate(45deg); }
+
+/* encadrés d'aide */
+.note, .hint { color: var(--fg-2); } .note { background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--r); }
+
+/* barre d'outils et zone d'édition */
+#main { background: var(--bg-3); }
+#ed-toolbar { background: var(--bg); border-bottom: 1px solid var(--line); }
+#ed-scroll { padding-top: 14px; }
+
+/* boîtes de dialogue */
+dialog#dlg { border-radius: 10px; border: 1px solid var(--line); box-shadow: var(--shadow); padding: 0; }
+dialog#dlg::backdrop { background: rgba(15,20,32,.45); }
+dialog#dlg h3 { font-size: 16px; font-weight: 650; letter-spacing: .005em; }
+.pcard { border-width: 1px; border-radius: var(--r); padding: 11px 12px; transition: border-color .1s, background .1s; }
+.pcard:hover { border-color: var(--fg-2); } .pcard.sel { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+.pcard b { font-size: 13px; } .pcard small { color: var(--fg-2); }
+.pg-title { text-transform: uppercase; font-size: 11px; letter-spacing: .08em; color: var(--fg-2); font-weight: 650; margin: 14px 0 6px; }
+.fld > span { font-size: 11.5px; font-weight: 550; color: var(--fg-2); }
+input, select, textarea { border-radius: var(--r); }
+#toast { border-radius: var(--r); }
+
+/* barre de traduction */
+#tr-bar { background: var(--bg); border-bottom: 1px solid var(--line); padding: 5px 10px; } #tr-bar #tr-info { font-size: 12.5px; }
+#src-head { font-weight: 650; letter-spacing: .08em; }
+#src-btn { border-radius: var(--r); background: var(--accent); border-color: var(--accent); font-weight: 550; }
+.trdot { width: 7px; height: 7px; }
+
+/* ------------------------------------------------------------------------------------------------ page « Traduction »
+   Même application, réduite à l'essentiel : un écran d'accueil, puis source et traduction côte à côte. */
+body[data-mode="translate"] #rail [data-tab="menu"], body[data-mode="translate"] #rail [data-tab="blocks"], body[data-mode="translate"] #rail [data-tab="media"],
+body[data-mode="translate"] #rail [data-tab="struct"], body[data-mode="translate"] #rail [data-tab="extracts"], body[data-mode="translate"] #btnNew,
+body[data-mode="translate"] #btnInterl, body[data-mode="translate"] #inspector, body[data-mode="translate"] #btnInsp, body[data-mode="translate"] #projChip small { display: none !important; }
+body[data-mode="translate"] #side { width: var(--side-w, 300px); }
+#welcome { position: absolute; inset: 0; z-index: 20; background: var(--bg-2); overflow: auto; display: flex; justify-content: center; padding: 6vh 20px 40px; }
+#welcome .w-card { width: min(760px, 100%); }
+#welcome h1 { font-size: 26px; font-weight: 650; letter-spacing: -.01em; margin: 0 0 6px; }
+#welcome .w-sub { color: var(--fg-2); font-size: 14px; margin: 0 0 22px; max-width: 60ch; line-height: 1.5; }
+#welcome .w-drop { border: 1.5px dashed var(--line); border-radius: 10px; background: var(--bg); padding: 34px 20px; text-align: center; cursor: pointer; transition: border-color .12s, background .12s; }
+#welcome .w-drop:hover, #welcome .w-drop.over { border-color: var(--accent); background: var(--accent-soft); }
+#welcome .w-drop b { display: block; font-size: 15px; margin-bottom: 4px; } #welcome .w-drop span { color: var(--fg-2); }
+#welcome .w-act { display: flex; gap: 8px; margin: 14px 0 26px; flex-wrap: wrap; }
+#welcome h2 { font-size: 11.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--fg-2); font-weight: 650; margin: 22px 0 8px; }
+#welcome .w-list { border: 1px solid var(--line); border-radius: 8px; background: var(--bg); overflow: hidden; }
+#welcome .w-item { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--line); cursor: pointer; } #welcome .w-item:last-child { border-bottom: 0; }
+#welcome .w-item:hover { background: var(--bg-2); } #welcome .w-item b { font-weight: 550; } #welcome .w-item small { color: var(--fg-2); display: block; }
+#welcome .w-item .w-pill { margin-left: auto; font-size: 11.5px; color: var(--fg-2); font-variant-numeric: tabular-nums; }
+#welcome .w-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 6px; } #welcome .w-steps div { border: 1px solid var(--line); border-radius: 8px; background: var(--bg); padding: 12px 14px; font-size: 12.5px; color: var(--fg-2); line-height: 1.45; }
+#welcome .w-steps b { display: block; color: var(--fg); margin-bottom: 3px; font-size: 13px; }
+@media (max-width: 760px) { #welcome .w-steps { grid-template-columns: 1fr; } }

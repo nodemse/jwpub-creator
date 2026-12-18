@@ -376,8 +376,46 @@ export function renderPane() {
   $$('.row', p).forEach((r) => r.addEventListener('click', async () => { const { selectDoc } = await import('./project.js'); selectDoc(+r.dataset.i); }));
 }
 
+// ------------------------------------------------------------------------------------------------ page « Traduction » : écran d'accueil
+export const isTranslateMode = () => document.body.dataset.mode === 'translate';
+/** Importe un .jwpub comme nouveau projet, puis propose directement la langue cible. */
+export async function importForTranslation(file) {
+  const { importJwpub } = await import('./importer.js'); const { createProject } = await import('./project.js');
+  try {
+    toast('Lecture de la publication…', 0);
+    const r = await importJwpub(file, S.SQL, S.meps);
+    if (!r) throw new Error('Fichier non reconnu (attendu : .jwpub).');
+    await createProject(r.meta, { docs: r.docs, menu: r.menu, extracts: r.extracts, media: r.media }); emit('meta');
+    toast(`« ${r.meta.title} » : ${r.docs.length} document(s).`);
+  } catch (e) { console.error(e); toast('Ouverture impossible : ' + e.message, 6000, 'error'); return false; }
+  await openTranslateDialog(); return true;
+}
+async function renderWelcome() {
+  const w = $('#welcome'); if (!w) return;
+  const t = trOf(); w.hidden = !!t; if (t) return;
+  const store = await import('./store.js');
+  const list = (await store.listProjects()).filter((p) => p.translation);
+  const cur = S.project && !S.project.translation ? S.project : null;
+  const done = (p) => `${p.docs.filter((d) => d.trState === 'ok').length}/${p.docs.length} relus`;
+  const lang = (id, sym) => S.meps?.language(id)?.vernacular || sym;
+  w.innerHTML = `<div class="w-card"><h1>Traduire une publication</h1>
+    <p class="w-sub">Ouvrez un fichier .jwpub, choisissez la langue cible : chaque document est traduit automatiquement, puis vous corrigez paragraphe par paragraphe avec la version d’origine à côté. Le fichier traduit se génère en un clic.</p>
+    <div class="w-drop" id="w_drop"><b>Déposez un fichier .jwpub ici</b><span>ou cliquez pour le choisir sur votre appareil</span></div>
+    <div class="w-act"><button class="btn primary" id="w_cat">Choisir dans le catalogue jw.org</button>${cur ? `<button class="btn" id="w_cur">Traduire « ${esc(cur.meta.title.slice(0, 42))} »</button>` : ''}</div>
+    ${list.length ? `<h2>Traductions en cours</h2><div class="w-list">${list.map((p) => `<div class="w-item" data-id="${p.id}"><div><b>${esc(p.meta.title)}</b><small>${esc(lang(p.translation.from.id, p.translation.from.symbol))} → ${esc(lang(p.translation.to.id, p.translation.to.symbol))}</small></div><span class="w-pill">${done(p)}</span></div>`).join('')}</div>` : ''}
+    <h2>Déroulement</h2><div class="w-steps"><div><b>1. Ouvrir</b>Un .jwpub téléchargé depuis jw.org, ou une publication de votre catalogue.</div><div><b>2. Traduire</b>Traduction automatique bloc par bloc, balises et références bibliques conservées.</div><div><b>3. Relire</b>Source à gauche, texte à corriger à droite, état de relecture par document.</div></div></div>`;
+  const pick = async () => { const { pickFile } = await import('./ui.js'); const f = await pickFile('.jwpub'); if (f) importForTranslation(f); };
+  const dz = $('#w_drop', w); dz.addEventListener('click', pick);
+  dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('over'); }); dz.addEventListener('dragleave', () => dz.classList.remove('over'));
+  dz.addEventListener('drop', (e) => { e.preventDefault(); dz.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) importForTranslation(f); });
+  $('#w_cat', w).addEventListener('click', async () => { const { openCatalog } = await import('./library.js'); openCatalog(); });
+  $('#w_cur', w)?.addEventListener('click', openTranslateDialog);
+  $$('.w-item', w).forEach((e) => e.addEventListener('click', async () => { const { openProject } = await import('./project.js'); await openProject(list.find((p) => p.id === e.dataset.id)); emit('meta'); }));
+}
+
 // ------------------------------------------------------------------------------------------------ montage
 export function initTranslate() {
+  if (isTranslateMode()) { on('project', renderWelcome); on('doc', renderWelcome); on('meta', renderWelcome); renderWelcome(); }
   on('project', renderPane); on('doc', renderPane);
   const b = $('#tr-bar'); if (!b) return;
   b.addEventListener('click', (e) => {

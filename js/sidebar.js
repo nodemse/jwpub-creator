@@ -200,7 +200,7 @@ export function renderMedia() {
     const r = document.createElement('div'); r.className = 'row'; r.draggable = true; r.title = 'Glissez dans le document pour insérer le lien';
     r.addEventListener('dragstart', (e) => { e.dataTransfer.setData('application/x-jw-vid', x.id); e.dataTransfer.setData('text/plain', x.title || ''); e.dataTransfer.effectAllowed = 'copy'; });
     r.innerHTML = `${x.thumb ? `<img class="thumb" src="${esc(x.thumb)}" alt="" style="width:56px;height:32px">` : `<span class="thumb" style="width:56px;height:32px;display:grid;place-items:center">${x.audio ? '♪' : '▶'}</span>`}<span class="t"><b>${esc(x.title)}</b><small>${x.audio ? 'Audio' : 'Vidéo'}</small></span>
-      <span class="acts show"><button class="mini" data-a="ins" title="Insérer le lien dans le document">${icon('link', 15)}</button>${(x.files || []).length ? '<button class="mini" data-a="dl" title="Télécharger">⬇</button>' : ''}<button class="mini" data-a="del" title="Retirer de la liste">${icon('trash', 15)}</button></span>`;
+      <span class="acts show"><button class="mini" data-a="ins" title="Insérer le lien dans le document">${icon('link', 15)}</button>${(x.files || []).length ? '<button class="mini" data-a="dl" title="Télécharger"></button>' : ''}<button class="mini" data-a="del" title="Retirer de la liste">${icon('trash', 15)}</button></span>`;
     r.addEventListener('click', async (e) => {
       const a = e.target.closest('button')?.dataset.a; if (!a) return;
       if (a === 'ins') { S.editor.restoreSelection?.(); S.editor.applyLink({ type: 'video', video: x.href, text: S.editor.selectedText?.() || x.title }); toast('Lien inséré.'); }
@@ -275,7 +275,7 @@ function initResize() {
 }
 export function renderStruct() {
   const p = pane('struct'); if (!S.project) return; const prof = profileOf(S.project.meta);
-  p.innerHTML = `<div class="pane-head"><h3>${prof.em} ${esc(prof.label)}</h3></div><div class="note" style="margin:8px">${esc(prof.desc)}</div><div class="pane-body" id="stbody"></div>`;
+  p.innerHTML = `<div class="pane-head"><h3>${esc(prof.label)}</h3></div><div class="note" style="margin:8px">${esc(prof.desc)}</div><div class="pane-body" id="stbody"></div>`;
   const body = $('#stbody', p);
   if ((prof.actions || []).length) {
     const box = document.createElement('div'); box.style.cssText = 'display:flex;flex-direction:column;gap:6px;padding:4px 2px 10px';
@@ -303,8 +303,8 @@ export function renderBlocks() {
     const q = $('#blkQ', p).value.trim().toLowerCase(); body.innerHTML = '';
     for (const cat of cats) {
       const list = cat.items.filter((it) => !q || `${it.label} ${it.hint || ''}`.toLowerCase().includes(q)); if (!list.length) continue;
-      const h = document.createElement('div'); h.className = 'blk-h blk-cat'; const isOpen = q || open.has(cat.id);
-      h.innerHTML = `<span>${isOpen ? '▾' : '▸'} ${esc(cat.label)}</span><small>${list.length}</small>`;
+      const h = document.createElement('div'); h.className = 'blk-h blk-cat'; const isOpen = q || open.has(cat.id); if (isOpen) h.classList.add('open');
+      h.innerHTML = `<span>${esc(cat.label)}</span><small>${list.length}</small>`;
       h.addEventListener('click', () => { if (q) return; open.has(cat.id) ? open.delete(cat.id) : open.add(cat.id); localStorage.setItem('jwc.blkOpen', JSON.stringify([...open])); draw(); });
       body.append(h); if (isOpen) list.forEach((it) => body.append(row(it)));
     }
@@ -316,7 +316,8 @@ export function initSidebar() {
   initResize();
   $$('#rail button').forEach((b) => b.addEventListener('click', async () => { if (b.dataset.tab === 'catalog') { const { openCatalog } = await import('./library.js'); return openCatalog(); } showTab(b.dataset.tab); }));
   const all = () => { renderDocs(); renderBlocks(); renderMenu(); renderMedia(); renderExtracts(); renderSearch(); renderStruct(); };
-  on('project', all); on('doc', () => { renderDocs(); renderBlocks(); }); on('menu', renderMenu); on('media', () => { renderMedia(); renderMenu(); }); on('selection', () => { if (pane('media').classList.contains('active')) renderMedia(); });
-  on('extracts', renderExtracts); on('medialinks', renderMedia);
-  on('changed', (w) => { if (w === 'docmeta') renderDocs(); });
+  const G = (fn) => (...a) => { if (S.project) fn(...a); };
+  on('project', G(all)); on('doc', G(() => { renderDocs(); renderBlocks(); })); on('menu', G(renderMenu)); on('media', G(() => { renderMedia(); renderMenu(); })); on('selection', G(() => { if (pane('media').classList.contains('active')) renderMedia(); }));
+  on('extracts', G(renderExtracts)); on('medialinks', G(renderMedia));
+  on('changed', G((w) => { if (w === 'docmeta') renderDocs(); }));
 }

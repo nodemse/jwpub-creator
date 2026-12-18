@@ -20,6 +20,7 @@
   <button id="btnOpen" class="btn" data-icon="upload"><span>Ouvrir</span></button>
   <button id="btnProjects" class="btn" data-icon="folder"><span>Projets</span></button>
   <a id="btnInterl" class="btn" href="interlinear.html" title="Bible interlinéaire en français" style="text-decoration:none"><span>Interlinéaire</span></a>
+  <a id="btnTrPage" class="btn" href="traduction.html" title="Version réduite à la traduction" style="text-decoration:none"><span>Traduction</span></a>
   <button id="btnTheme" class="ib" title="Thème clair / sombre" data-icon="moon"></button>
   <button id="btnGenerate" class="btn primary" data-icon="download"><span>Générer le .jwpub</span></button>
   <button id="btnInsp" class="ib only-narrow" title="Propriétés" data-icon="gear"></button>
@@ -33,7 +34,7 @@
     <button data-tab="struct" title="Structure propre à ce type de publication" data-icon="layers"><span>Structure</span></button>
     <button data-tab="extracts" title="Extraits de publications" data-icon="quote"><span>Extraits</span></button>
     <button data-tab="catalog" title="Catalogue jw.org : publications, vidéos, audios" data-icon="globe"><span>Catalogue</span></button>
-    <button data-tab="translate" title="Traduire la publication dans une autre langue" data-icon="globe"><span>Traduire</span></button>
+    <button data-tab="translate" title="Traduire la publication dans une autre langue" data-icon="replace"><span>Traduire</span></button>
     <button data-tab="search" title="Rechercher dans la publication" data-icon="search"><span>Cherche</span></button>
   </nav>
   <aside id="side">
@@ -58,14 +59,14 @@
       <span id="tr-info"></span><progress id="tr-prog" hidden></progress><span class="spacer"></span>
       <button class="sm" data-a="doc" title="Traduire automatiquement le document ouvert">Traduire ce document</button>
       <button class="sm" data-a="all" title="Traduire tous les documents pas encore traduits">Tout traduire</button>
-      <button class="sm" data-a="ok" title="Marquer le document comme relu / non relu">Relu ✓</button>
+      <button class="sm" data-a="ok" data-icon="check" data-size="14" title="Marquer le document comme relu / non relu"><span>Relu</span></button>
       <button class="sm" data-a="restore" title="Remettre le texte source">Source</button>
-      <button class="sm" data-a="src" title="Afficher ou masquer la version d’origine">⇆</button>
-      <button class="sm" data-a="stop" title="Annuler la traduction en cours">■</button>
-      <button class="sm" data-a="set" title="Moteur de traduction">⚙</button>
+      <button class="sm" data-a="src" title="Afficher ou masquer la version d’origine" data-icon="eye" data-size="14"></button>
+      <button class="sm" data-a="stop" title="Annuler la traduction en cours" data-icon="close" data-size="14"></button>
+      <button class="sm" data-a="set" title="Moteur de traduction" data-icon="gear" data-size="14"></button>
     </div>
     <div id="ed-split">
-      <div id="src-scroll" hidden><div id="src-head">Version d’origine</div><article id="src-article" class="document jwac showRuby ml-F ms-ROMAN dir-ltr"></article><button id="src-btn" hidden title="Traduire ce bloc dans la version de droite">Traduire ce bloc →</button></div>
+      <div id="src-scroll" hidden><div id="src-head">Version d’origine</div><article id="src-article" class="document jwac showRuby ml-F ms-ROMAN dir-ltr"></article><button id="src-btn" hidden title="Traduire ce bloc dans la version de droite">Traduire ce bloc</button></div>
       <div id="ed-scroll"><article id="ed-article" class="document jwac showRuby ml-F ms-ROMAN dir-ltr" contenteditable="true" spellcheck="true"></article></div>
     </div>
     <div id="statusbar"><span id="crumb">—</span><span class="spacer"></span><span id="stats"></span></div>
