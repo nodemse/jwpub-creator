@@ -297,7 +297,7 @@ export function renderBlocks() {
     r.addEventListener('click', () => { if (it.run) return it.run(); const html = typeof it.html === 'function' ? it.html() : it.html; if (it.inline) return S.editor.insertInline(html); S.editor.insertHtml(html); });
     return r; };
   p.innerHTML = `<div class="pane-head"><h3>Blocs</h3></div><div style="padding:0 8px 6px"><input id="blkQ" type="search" placeholder="Rechercher un bloc ou une balise…" aria-label="Rechercher un bloc" style="width:100%"></div><div class="note" style="margin:0 8px 8px">Glissez un bloc dans le document (un trait bleu montre l’endroit), ou cliquez pour l’insérer sous le curseur. Les balises « dans le texte » s’appliquent à la sélection.</div><div class="pane-body" id="blkBody"></div>`;
-  const body = $('#blkBody', p); const open = new Set(JSON.parse(localStorage.getItem('jwc.blkOpen') || '["spec","titres","texte"]'));
+  const body = $('#blkBody', p); const open = new Set(JSON.parse(localStorage.getItem('jwc.blkOpen') || '["spec","livre","titres","texte"]')); if (prof.id === 'watchtower' && !localStorage.getItem('jwc.blkOpen')) open.add('wt');
   const cats = [...(items.length ? [{ id: 'spec', label: `${prof.label} — éléments spécifiques`, items }] : []), ...blockCatalog({ c: col || 'coral-500' }, () => S.editor)];
   const draw = () => {
     const q = $('#blkQ', p).value.trim().toLowerCase(); body.innerHTML = '';

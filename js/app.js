@@ -48,6 +48,7 @@ S.editor = createEditor({
     insertItems: () => { const items = S.project ? profileOf(S.project.meta).insert || [] : []; const d = S.project?.docs[S.index]; if (!d || String(d.kind) !== '40') return items; const c = wtColorOf(S.editor?.getHtml?.() || d.html); return items.map((i) => (i.html ? { ...i, html: wtRecolor(i.html, c) } : i)); },
     openFind: () => toggleFind(true),
     toast,
+    isProfile: (id) => !!S.project && profileOf(S.project.meta).id === id,
     async editSource(scope) {
       const html = scope === 'doc' ? S.editor.getHtml() : S.editor.getBlockHtml();
       if (html == null) return toast('Placez d’abord le curseur dans un bloc.');

@@ -157,19 +157,34 @@ function placeCaret(el, atEnd = true) {
 function insertAfterCurrent(html) {
   const b = currentBlock(); const anchor = (b ? rootBlock(b) : null) || (article.querySelector(':scope > .bodyTxt')?.lastElementChild) || article.lastElementChild;
   const tpl = document.createElement('template'); tpl.innerHTML = html.trim();
-  const frag = tpl.content; const first = frag.firstElementChild;
+  const frag = tpl.content; const first = frag.firstElementChild; const kids = [...frag.children];
   if (anchor && anchor !== article) anchor.after(frag); else article.appendChild(frag);
+  kids.forEach(ensureAfterField);
   normalize(); changed();
   return first;
 }
-function focusFirstEditable(el) { const t = el && (el.querySelector('p, h1, h2, h3, figcaption p') || el); placeCaret(t, false); }
+/* Zone de réponse (« gen-field ») : bloc non éditable. Un paragraphe la suit toujours, pour pouvoir écrire après ; elle se supprime en cliquant dessus puis Suppr / Retour arrière,
+   ou avec Retour arrière au début du paragraphe qui la suit, ou Suppr à la fin du paragraphe qui la précède. */
+const isField = (el) => !!el && el.nodeType === 1 && el.matches('.gen-field');
+function ensureAfterField(el) {
+  if (!isField(el)) return null; let nx = el.nextElementSibling;
+  if (!nx || isField(nx)) { nx = document.createElement('p'); nx.innerHTML = '<br>'; el.after(nx); }
+  return nx;
+}
+let selField = null;
+function selectField(f) { if (selField) selField.classList.remove('ed-field-sel'); selField = f; if (f) f.classList.add('ed-field-sel'); }
+function removeField(f) {
+  const prev = f.previousElementSibling, nxt = f.nextElementSibling; const target = nxt && !isField(nxt) ? nxt : prev;
+  f.remove(); selectField(null); normalize(); if (target && !isField(target)) placeCaret(target, target === prev); changed(); syncState();
+}
+function focusFirstEditable(el) { article.focus({ preventScroll: true }); if (isField(el)) { const nx = ensureAfterField(el); return placeCaret(nx, false); } const t = el && (el.querySelector('p, h1, h2, h3, figcaption p') || el); placeCaret(t, false); }
 
 const TEMPLATES = {
-  h2: () => '<h2 class="du-color--coolGray-700 du-textAlign--center"><strong>INTERTITRE</strong></h2>',
+  h2: () => '<h2><strong>Intertitre</strong></h2>',
   summary: (c) => `<div class="du-color--textSubdued du-borderStyle-inlineStart--solid du-borderWidth--2 du-borderColor--${c}-500 du-margin-vertical--8 du-margin-children--0 du-padding-inlineStart--4 du-padding-vertical--1"><p class="pubRefs"><strong>EN BREF</strong></p><p class="pubRefs">Résumé de l’article.</p></div>`,
   theme: () => '<div class="du-color--textSubdued du-margin-vertical--8"><p class="themeScrp"><em>« Texte thème »</em> (Jean 17:17).</p></div>',
-  box: (c) => `<div class="boxSupplement du-bgColor--warmGray-50 du-borderStyle-top--solid du-borderWidth--10 du-borderColor--${c}-500"><aside><div class="boxTtl dc-ttClassStyle--unset du-borderStyle-top--solid du-borderColor--${c}-500 du-borderWidth--2 du-margin-top--6 du-margin-children-vertical--6"><h2><strong>TITRE DE L’ENCADRÉ</strong></h2></div><div class="boxContent du-padding-top--0"><p>Texte de l’encadré.</p></div></aside></div>`,
-  hr: (c) => `<hr class="du-width--oneQuarter du-borderColor--${c}-500 du-borderWidth--2 du-margin-top--0 du-margin-bottom--8">`,
+  box: () => '<div class="boxSupplement rule"><aside><div class="boxTtl rule"><div><strong>TITRE DE L’ENCADRÉ</strong></div></div>\n<div class="boxContent"><p class="sc">Texte de l’encadré.</p></div></aside></div>',
+  hr: () => '<hr class="du-width--oneQuarter du-borderColor--coolGray-300 du-borderWidth--2 du-margin-top--0 du-margin-bottom--8">',
   answer: () => { const id = 'tt' + (1000 + nextTt++); return `<div class="gen-field" contenteditable="false"><label for="${id}" class="dc-screenReaderText">Ta réponse</label><textarea id="${id}" class="du-color--textSubdued du-fontSize--baseMinus1" name="textarea-${nextTt}"></textarea></div>`; },
   list: () => '<ul><li><p>Premier point</p></li><li><p>Deuxième point</p></li></ul>',
 };
@@ -196,6 +211,20 @@ function insertBlockHtml(html) { const el = insertAfterCurrent(html); focusFirst
 /** Cahier Vie et ministère : les parties « 1. », « 2. »… sont renumérotées dans l'ordre du document après chaque insertion ou déplacement. */
 function renumber() { if (!host.renumberParts?.()) return; let n = 0; article.querySelectorAll('h3 > strong').forEach((s) => { const t = s.firstChild; if (t && t.nodeType === 3 && /^\d+\.\s/.test(t.nodeValue)) t.nodeValue = t.nodeValue.replace(/^\d+\./, `${++n}.`); }); }
 function insertInline(html) { restoreSelection(); document.execCommand('insertHTML', false, html); normalize(); changed(); syncState(); }
+
+article.addEventListener('mousedown', (e) => {
+  const f = e.target.closest && e.target.closest('.gen-field');
+  if (f) { e.preventDefault(); article.focus(); selectField(f); getSelection().removeAllRanges(); } else if (selField) selectField(null);
+});
+article.addEventListener('keydown', (e) => {
+  if (selField && selField.isConnected && (e.key === 'Backspace' || e.key === 'Delete')) { e.preventDefault(); return removeField(selField); }
+  if (selField && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'Enter' || e.key.length === 1)) { const nx = ensureAfterField(selField); selectField(null); placeCaret(nx, false); if (e.key === 'Enter') e.preventDefault(); return; }
+  if (e.key !== 'Backspace' && e.key !== 'Delete') return;
+  const s = getSelection(); if (!s.isCollapsed || !s.anchorNode || !article.contains(s.anchorNode)) return;
+  const b = currentBlock(); const r = b ? rootBlock(b) : null; if (!r) return; const rg = s.getRangeAt(0);
+  if (e.key === 'Backspace' && isField(r.previousElementSibling)) { const pre = document.createRange(); pre.selectNodeContents(r); pre.setEnd(rg.startContainer, rg.startOffset); if (!pre.toString().replace(/\u200b/g, '')) { e.preventDefault(); removeField(r.previousElementSibling); } }
+  if (e.key === 'Delete' && isField(r.nextElementSibling)) { const post = document.createRange(); post.selectNodeContents(r); post.setStart(rg.endContainer, rg.endOffset); if (!post.toString().replace(/\u200b/g, '')) { e.preventDefault(); removeField(r.nextElementSibling); } }
+}, true);
 
 /* ------------------------------------------------------------------------------- ESPACES INSÉCABLES, TYPOGRAPHIE, SOURCE HTML */
 const NBSP = '\u00a0';
@@ -311,7 +340,7 @@ const rootOfCurrent = () => { const b = currentBlock(); return b ? rootBlock(b) 
 /** HTML du bloc sous le curseur (tel qu'il sera enregistré dans la publication). */
 function getBlockHtml() {
   const el = rootOfCurrent(); if (!el) return null; const c = document.createElement('div'); c.append(el.cloneNode(true)); fromEditorDom(c);
-  c.querySelectorAll('[contenteditable]').forEach((e) => e.removeAttribute('contenteditable')); return c.innerHTML.replace(/(?<!-)\u200b/g, '').trim();
+  c.querySelectorAll('[contenteditable]').forEach((e) => e.removeAttribute('contenteditable')); c.querySelectorAll('.ed-field-sel').forEach((e) => e.classList.remove('ed-field-sel')); return c.innerHTML.replace(/(?<!-)\u200b/g, '').trim();
 }
 function setBlockHtml(html) {
   const el = rootOfCurrent(); if (!el) return false; const tpl = document.createElement('template'); tpl.innerHTML = toEditorHtml(html.trim());
@@ -338,6 +367,7 @@ async function linkAll() {
 }
 
 function deleteBlock() {
+  if (selField && selField.isConnected) return removeField(selField);
   const b = currentBlock(); const r = b ? rootBlock(b) : null;
   if (!r || r === article) return;
   const next = r.nextElementSibling || r.previousElementSibling; r.remove(); normalize(); if (next) placeCaret(next, false); changed();
@@ -491,8 +521,7 @@ function buildToolbar() {
   const insertMenu = (e, b) => popupMenu(b, [
     ...(profItems().length ? [...profItems(), '-'] : []),
     { icon: 'type', label: 'Intertitre', run: () => insertTpl('h2') },
-    { icon: 'quote', label: 'Verset thème', run: () => insertTpl('theme') },
-    { icon: 'layers', label: 'Bloc « En bref »', run: () => insertTpl('summary') },
+    ...(host.isProfile && host.isProfile('watchtower') ? [{ icon: 'quote', label: 'Verset thème', run: () => insertTpl('theme') }, { icon: 'layers', label: 'Bloc « En bref »', run: () => insertTpl('summary') }] : []),
     { icon: 'box', label: 'Encadré', run: () => insertTpl('box') },
     { icon: 'list', label: 'Liste à puces', run: () => insertTpl('list') },
     { icon: 'edit', label: 'Zone de réponse', run: () => insertTpl('answer') },
@@ -559,6 +588,7 @@ function getHtml() {
   const clone = document.implementation.createHTMLDocument('').importNode(article, true); // document inerte : les <img> ne sont pas chargées
   fromEditorDom(clone);
   clone.querySelectorAll('[contenteditable]').forEach(e => e.removeAttribute('contenteditable'));
+  clone.querySelectorAll('.ed-field-sel').forEach((e) => e.classList.remove('ed-field-sel'));
   return clone.innerHTML.replace(/(?<!-)\u200b/g, '').trim();
 }
 function replaceHtml(html, keepScroll) {
@@ -635,9 +665,9 @@ article.addEventListener('drop', async (e) => {
   const it = host.takeDragBlock?.(); if (!it) return;
   if (it.run) { const r = document.caretRangeFromPoint?.(e.clientX, e.clientY); if (r) { const s = getSelection(); s.removeAllRanges(); s.addRange(r); saveSelection(); } return it.run(); }
   const html = typeof it.html === 'function' ? it.html() : it.html; const tpl = document.createElement('template'); tpl.innerHTML = String(html).trim();
-  const first = tpl.content.firstElementChild; if (!first) return;
+  const first = tpl.content.firstElementChild; if (!first) return; const kids = [...tpl.content.children];
   if (!pos.ref) article.append(tpl.content); else if (pos.after) pos.ref.after(tpl.content); else pos.ref.before(tpl.content);
-  normalize(); renumber(); changed(); focusFirstEditable(first);
+  kids.forEach(ensureAfterField); normalize(); renumber(); changed(); focusFirstEditable(first);
 });
 document.execCommand('defaultParagraphSeparator', false, 'p');
 buildToolbar();

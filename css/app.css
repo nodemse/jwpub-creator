@@ -193,3 +193,4 @@ body.dock-open #ed-scroll, body.dock-open #ed-toolbar { margin-right: min(400px,
 
 .blk-row .bl { display: flex; flex-direction: column; min-width: 0; } .blk-row .bl small { color: var(--fg-2); font-size: 11px; font-family: ui-monospace, Menlo, Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .blk-cat { cursor: pointer; display: flex; justify-content: space-between; align-items: center; user-select: none; } .blk-cat small { color: var(--fg-2); font-weight: 400; }
+#ed-article .gen-field { cursor: pointer; } #ed-article .gen-field.ed-field-sel { outline: 2px solid var(--accent, #2f6fed); background: rgba(47,111,237,.08); }

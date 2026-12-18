@@ -249,7 +249,7 @@ export const PROFILES = [
 export const profileById = (id) => PROFILES.find((p) => p.id === id);
 export const profileOf = (meta) => profileById(meta?.profile) || PROFILES.find((p) => p.meta.publicationType === meta?.publicationType) || PROFILES[0];
 
-export function boxHtml(title) { return `<div class="boxSupplement du-bgColor--warmGray-50 du-borderStyle-top--solid du-borderWidth--10 du-borderColor--coral-500"><aside><div class="boxTtl dc-ttClassStyle--unset du-borderStyle-top--solid du-borderColor--coral-500 du-borderWidth--2 du-margin-top--6 du-margin-children-vertical--6"><h2><strong>${e(title)}</strong></h2></div><div class="boxContent du-padding-top--0"><p>Texte de l’encadré.</p></div></aside></div>`; }
+export function boxHtml(title) { return `<div class="boxSupplement rule"><aside><div class="boxTtl rule"><div><strong>${e(title)}</strong></div></div>\n<div class="boxContent"><p class="sc">Texte de l’encadré.</p></div></aside></div>`; }
 function chapterHtml(ctx, title) { return `<header>\n${ctx ? `<p class="contextTtl"><strong>${e(ctx)}</strong></p>\n` : ''}<h1><strong>${e(title)}</strong></h1>\n</header>\n<div class="bodyTxt">\n<p><span class="parNum"></span>Écrivez votre texte ici.</p>\n</div>`; }
 
 /** Prochain numéro de verset du document courant. */
