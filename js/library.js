@@ -4,6 +4,7 @@ import { $, $$, dialog, toast, pickFile } from './ui.js';
 import * as api from './jwapi.js';
 import * as store from './store.js';
 import { openPubFile, loadStoredPub, pickFromPublication, pickFromBible, pubKey } from './extractor.js';
+import { fetchBytes, isApp } from './net.js';
 
 const st = { tab: 'pubs', lang: null, type: '', q: '', vq: '', path: [], cat: null, aq: '', aSel: null, selPub: null, files: null, vsel: null, pick: false, shown: 120 };
 const closeDlg = () => $('#dlg .actions button[data-id="cancel"]')?.click();
@@ -58,7 +59,7 @@ async function pubsTab(root) {
       const files = res.flatMap((r) => r.files); st.files = files; const F = $('#c_files'); if (!F) return;
       const jw = files.filter((f) => f.format === 'JWPUB')[0];
       F.innerHTML = `<div class="vcard" style="border:0;padding:0">${res[0].image ? `<img src="${esc(res[0].image)}" alt="" style="height:70px;width:auto">` : ''}<div class="t">
-        <div class="btns">${jw ? `<button class="sm" data-a="dl" data-i="${files.indexOf(jw)}">Télécharger .jwpub (${api.fmtSize(jw.size)})</button><button class="sm" data-a="open">Ouvrir un .jwpub téléchargé…</button><button class="sm" data-a="edit" title="Importer cette publication dans l’éditeur pour la modifier">Modifier dans l’éditeur</button><button class="sm" data-a="trans" title="Importer puis traduire dans une autre langue">Traduire…</button>` : '<span class="hint">Pas de .jwpub pour cette publication/langue.</span>'}
+        <div class="btns">${jw ? `<button class="sm" data-a="dl" data-i="${files.indexOf(jw)}">Télécharger .jwpub (${api.fmtSize(jw.size)})</button><button class="sm" data-a="open">Ouvrir un .jwpub téléchargé…</button><button class="sm" data-a="addlib" title="Télécharger et ajouter à la bibliothèque d’extraits">Ajouter à ma bibliothèque</button><button class="sm" data-a="edit" title="Importer cette publication dans l’éditeur pour la modifier">Modifier dans l’éditeur</button><button class="sm" data-a="trans" title="Importer puis traduire dans une autre langue">Traduire…</button>` : '<span class="hint">Pas de .jwpub pour cette publication/langue.</span>'}
         ${files.filter((f) => f.format !== 'JWPUB').slice(0, 8).map((f) => `<button class="sm" data-a="dl" data-i="${files.indexOf(f)}">Télécharger ${f.format}${f.title && f.title !== 'Standard' ? ' · ' + esc(f.title.slice(0, 22)) : ''} (${api.fmtSize(f.size)})</button>`).join('')}</div>
         <div class="hint" style="margin-top:6px">1. Téléchargez le .jwpub. 2. « Ouvrir un .jwpub téléchargé » le lit ici (rien n’est envoyé). 3. Sélectionnez un passage pour en faire un extrait, une citation ou un document.</div></div></div>
         <div id="c_lib"></div>`;
@@ -71,6 +72,7 @@ async function pubsTab(root) {
     if (b.dataset.a === 'dl') { const f = st.files[+b.dataset.i]; api.openDownload(f.url); toast('Téléchargement lancé dans le navigateur.'); }
     if (b.dataset.a === 'open') { const f = await pickFile('.jwpub'); if (f) st.next = { type: 'extract', file: f }; closeDlg(); }
     if (b.dataset.a === 'lib') { st.next = { type: 'extract', key: b.dataset.k }; closeDlg(); }
+    if (b.dataset.a === 'addlib') { const jw = (st.files || []).find((f) => f.format === 'JWPUB'); if (jw) { await downloadToLibrary(jw.url, st.selPub?.title); detail(); } return; }
     if (b.dataset.a === 'edit' || b.dataset.a === 'trans') { const jw = (st.files || []).find((f) => f.format === 'JWPUB'); if (!jw) return toast('Pas de .jwpub pour cette publication.', 4000, 'error'); st.next = { type: 'edit', url: jw.url, translate: b.dataset.a === 'trans', title: st.selPub?.title }; closeDlg(); }
   });
   await load(); if (st.selPub) detail();
@@ -169,7 +171,7 @@ export async function openCatalog({ tab } = {}) {
  *  directe depuis une page web : on essaie, sinon on lance le téléchargement et on attend le fichier (sélection ou glisser-déposer). */
 async function editFromCatalog(n) {
   let file = null;
-  try { const r = await fetch(n.url); if (r.ok) file = new File([await r.blob()], n.url.split('/').pop().split('?')[0] || 'pub.jwpub'); } catch { /* CORS : repli ci-dessous */ }
+  try { toast('Téléchargement…', 0); file = new File([await fetchBytes(n.url, { onProgress: progressToast })], n.url.split('/').pop().split('?')[0] || 'pub.jwpub'); } catch { /* navigateur : CORS, repli ci-dessous */ }
   if (!file) {
     api.openDownload(n.url);
     const r = await dialog(`<h3>${esc(n.title || 'Publication')}</h3><p>Le navigateur ne peut pas lire ce fichier directement : le téléchargement du .jwpub vient de démarrer. Quand il est terminé, choisissez-le ici (ou déposez-le dans le cadre).</p>
@@ -193,4 +195,18 @@ async function editFromCatalog(n) {
     toast(`« ${r.meta.title} » ouvert : ${r.docs.length} document(s).`);
     if (n.translate) { const { openTranslateDialog } = await import('./translate.js'); await openTranslateDialog(); }
   } catch (e) { console.error(e); toast('Importation impossible : ' + e.message, 6000, 'error'); }
+}
+
+const progressToast = (got, total) => toast(`Téléchargement… ${(got / 1e6).toFixed(1)}${total ? ' / ' + (total / 1e6).toFixed(1) : ''} Mo`, 0);
+/** Télécharge un .jwpub et l'ajoute à la bibliothèque locale (sert aux extraits). Renvoie la publication ou null (navigateur : repli manuel). */
+export async function downloadToLibrary(url, title = '') {
+  try {
+    toast(`Téléchargement de ${title || 'la publication'}…`, 0);
+    const bytes = await fetchBytes(url, { onProgress: progressToast });
+    const pub = await openPubFile(bytes, url.split('/').pop().split('?')[0]); toast(`« ${pub.meta.shortTitle || pub.meta.title} » ajoutée à la bibliothèque.`); return pub;
+  } catch (e) {
+    console.warn(e); if (isApp()) toast('Téléchargement impossible : ' + e.message, 6000, 'error');
+    else { api.openDownload(url); toast('Ce navigateur ne peut pas lire ce fichier : il est téléchargé, ouvrez-le ensuite avec « Ouvrir un .jwpub téléchargé ». L’application Windows ou Android le fait automatiquement.', 9000); }
+    return null;
+  }
 }

@@ -1,0 +1,26 @@
+{
+  "name": "jwpub-creator-desktop",
+  "productName": "JWPUB Creator",
+  "version": "1.0.0",
+  "description": "JWPUB Creator : éditeur et traducteur de publications .jwpub",
+  "author": "nodemse",
+  "main": "main.js",
+  "scripts": {
+    "stage": "node ../tools/stage_www.js www",
+    "start": "npm run stage && electron .",
+    "dist": "npm run stage && electron-builder --win --x64 --publish never"
+  },
+  "devDependencies": { "electron": "^33.2.0", "electron-builder": "^25.1.8" },
+  "build": {
+    "appId": "com.nodemse.jwpubcreator",
+    "productName": "JWPUB Creator",
+    "files": ["main.js", "preload.js", "www/**/*", "package.json"],
+    "directories": { "buildResources": "build", "output": "dist" },
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "build/icon.ico", "signAndEditExecutable": false },
+    "nsis": {
+      "oneClick": false, "perMachine": false, "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true, "createStartMenuShortcut": true, "shortcutName": "JWPUB Creator",
+      "artifactName": "JWPUB-Creator-Setup-${version}.${ext}"
+    }
+  }
+}

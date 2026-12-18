@@ -53,3 +53,11 @@ Fabrique `nwtstyi_F.jwpub` (Bible d’étude TMN + ligne interlinéaire françai
 
 - Traductions : `i18n/fr/strong.json` (définitions) et `i18n/fr/align_<n° de livre>.json` (texte TMN dont les mots portent leurs numéros de Strong : `[mot]{1234}`) ; la liste des livres est dans `i18n/fr/index.json`.
 - En ligne de commande : `node tools/build_interlinear.mjs nwtsty_F.jwpub KJS.jwpub Str_E.jwpub sortie/`.
+
+## Applications Windows et Android
+Les mêmes écrans que la version web, avec en plus le **téléchargement automatique** des publications jw.org (Bible d'étude, cantiques, livres…) vers la bibliothèque locale : plus besoin de les télécharger puis de les rouvrir à la main.
+
+- **Windows** (`desktop/`, Electron) : installateur `JWPUB-Creator-Setup-<version>.exe`. Menu *Fichier* : éditeur complet ou traduction seule.
+- **Android** (`mobile/`, Capacitor) : `JWPUB-Creator-<n>.apk` (signé avec la clé de débogage : autoriser « sources inconnues » pour l'installer). Les fichiers produits sont envoyés vers le partage Android (Fichiers, Drive…).
+- Construction : workflow GitHub Actions *Applications* (lancement manuel ou étiquette `v*`) → publié dans *Releases*. Localement : `cd desktop && npm install && npm start`.
+- Les projets et la bibliothèque restent sur l'appareil (IndexedDB), comme dans le navigateur.

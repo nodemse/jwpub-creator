@@ -32,6 +32,23 @@ export async function referenceStatus() {
   return out;
 }
 
+/** Télécharge dans la langue cible les publications dont les extraits ont besoin (Bible d'étude, cantiques, livres…).
+ *  Ne traite que les publications sans numéro (pas les périodiques). Renvoie {fetched, failed:[symboles]}. */
+export async function autoFetchReferences() {
+  const t = trOf(); if (!t) return { fetched: 0, failed: [] };
+  const api = await import('./jwapi.js'); const { downloadToLibrary } = await import('./library.js');
+  const langSym = S.meps?.language(t.to.id)?.symbol || t.to.symbol; const cat = await api.loadCatalog(t.to.id);
+  const wanted = new Set(); for (const { x, found } of await referenceStatus()) if (!found) wanted.add(x.kind === 'bible' ? 'nwtsty' : String(x.refSymbol || '').toLowerCase());
+  let fetched = 0; const failed = [];
+  for (const sym of wanted) {
+    const p = cat.find((c) => c.key.toLowerCase() === sym && !c.issue); if (!p) { failed.push(sym); continue; }
+    const f = (await api.pubFiles({ key: p.key, issue: 0, lang: langSym, format: 'JWPUB' }).catch(() => ({ files: [] }))).files[0];
+    if (!f) { failed.push(sym); continue; }
+    (await downloadToLibrary(f.url, p.title)) ? fetched++ : failed.push(sym);
+  }
+  return { fetched, failed };
+}
+
 /** Remplace les extraits par leur version dans la langue cible. `mt` = fonction de traduction automatique d'un HTML (repli). */
 export async function localizeReferences({ mt } = {}) {
   const t = trOf(); if (!t) return { ok: 0, auto: 0 };
@@ -74,8 +91,9 @@ export async function localizeReferences({ mt } = {}) {
 }
 
 /** Boîte « Références et extraits » : état par extrait, dépôt des publications de la langue cible, mise à jour. */
-export async function referencesDialog() {
+export async function referencesDialog({ auto = false } = {}) {
   const t = trOf(); if (!t) return toast('Ouvrez d’abord une traduction.', 3000, 'error');
+  if (auto) { try { const r = await autoFetchReferences(); if (r.fetched) toast(`${r.fetched} publication(s) téléchargée(s) dans la langue cible.`, 4000); } catch (e) { console.warn(e); } }
   const to = S.meps?.language(t.to.id)?.vernacular || t.to.symbol;
   const render = async (d) => {
     const st = await referenceStatus(); const lib = await libraryFor(t.to.id);
@@ -87,8 +105,9 @@ export async function referencesDialog() {
     dz.addEventListener('click', async () => { const { pickFile } = await import('./ui.js'); const fs = await pickFile('.jwpub', true); if (fs?.length) add([...fs]); });
     dz.addEventListener('dragover', (e) => e.preventDefault()); dz.addEventListener('drop', (e) => { e.preventDefault(); add([...e.dataTransfer.files].filter((f) => /\.jwpub$/i.test(f.name))); });
   };
-  const r = dialog(`<h3>Références et extraits</h3><div id="r_body"></div>`, [['cat', 'Catalogue en ' + to], ['cancel', 'Fermer'], ['ok', 'Mettre à jour les extraits', true]], { wide: true, onOpen: render });
+  const r = dialog(`<h3>Références et extraits</h3><div id="r_body"></div>`, [['auto', 'Télécharger les publications manquantes'], ['cat', 'Catalogue en ' + to], ['cancel', 'Fermer'], ['ok', 'Mettre à jour les extraits', true]], { wide: true, onOpen: render });
   const id = await r;
+  if (id === 'auto') { toast('Téléchargement des publications…', 0); try { const r = await autoFetchReferences(); toast(r.fetched ? `${r.fetched} téléchargée(s)${r.failed.length ? ', introuvables : ' + r.failed.join(', ') : ''}.` : (r.failed.length ? 'Introuvables : ' + r.failed.join(', ') : 'Rien à télécharger.'), 6000); } catch (e) { toast('Téléchargement impossible : ' + e.message, 6000, 'error'); } return referencesDialog(); }
   if (id === 'cat') { const { openCatalog } = await import('./library.js'); await openCatalog(); return referencesDialog(); }
   if (id !== 'ok') return;
   const { translateHtml, makeCtx } = await import('./translate.js'); const ctx = makeCtx(t.from.id, t.to.id);

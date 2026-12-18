@@ -1,0 +1,9 @@
+{
+  "name": "jwpub-creator-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "JWPUB Creator pour Android (Capacitor)",
+  "scripts": { "stage": "node ../tools/stage_www.js www" },
+  "dependencies": { "@capacitor/android": "^6.2.0", "@capacitor/core": "^6.2.0", "@capacitor/filesystem": "^6.0.2", "@capacitor/share": "^6.0.3" },
+  "devDependencies": { "@capacitor/assets": "^3.0.5", "@capacitor/cli": "^6.2.0" }
+}

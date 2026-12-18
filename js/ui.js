@@ -8,6 +8,7 @@ export function toast(msg, ms = 2600, kind = '') {
   if (ms) t._t = setTimeout(() => { t.className = ''; }, ms);
 }
 export function download(bytes, name, type = 'application/octet-stream') {
+  if (window.Capacitor?.isNativePlatform?.()) { import('./net.js').then((n) => n.saveBytes(bytes, name, type)).then((r) => toast(`Enregistré : ${r.where}`, 7000)).catch((e) => toast('Enregistrement impossible : ' + e.message, 6000, 'error')); return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([bytes], { type })); a.download = name;
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }

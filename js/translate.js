@@ -237,7 +237,7 @@ export async function createTranslation(toId, { translateTitles = true } = {}) {
   const proj = await createProject(meta, { docs, menu, extracts, media });
   proj.translation = tr; changed('project'); emit('project'); emit('doc');
   toast('Traduction créée : ouvrez un document puis « Traduire ce document ».', 5000);
-  if ((proj.extracts || []).length) { const { referencesDialog } = await import('./refs.js'); await referencesDialog(); }
+  if ((proj.extracts || []).length) { const { referencesDialog } = await import('./refs.js'); const { isApp } = await import('./net.js'); await referencesDialog({ auto: isApp() }); }
   return proj;
 }
 

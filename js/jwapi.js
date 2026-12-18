@@ -13,8 +13,10 @@ export const catalogIndex = () => (indexP ??= fetch('catalog/index.json').then((
 /** Publications d'une langue : [{key, issue, title, issueTitle, year, type, symbol}] */
 export async function loadCatalog(langId) {
   if (cache.has(langId)) return cache.get(langId);
-  const r = await fetch(`catalog/${langId}.json.gz`); if (!r.ok) throw new Error(`Pas de catalogue pour cette langue (${langId}).`);
-  const rows = JSON.parse(new TextDecoder().decode(fflate.gunzipSync(new Uint8Array(await r.arrayBuffer()))));
+  // Android (Capacitor) décompresse les .gz à l'empaquetage et retire l'extension : on essaie aussi le .json brut.
+  let r = await fetch(`catalog/${langId}.json.gz`); if (!r.ok) r = await fetch(`catalog/${langId}.json`); if (!r.ok) throw new Error(`Pas de catalogue pour cette langue (${langId}).`);
+  let b = new Uint8Array(await r.arrayBuffer()); if (b[0] === 0x1f && b[1] === 0x8b) b = fflate.gunzipSync(b);
+  const rows = JSON.parse(new TextDecoder().decode(b));
   const list = rows.map(([key, issue, title, issueTitle, year, type, symbol]) => ({ key, issue, title, issueTitle, year, type, symbol }));
   cache.set(langId, list); return list;
 }

@@ -1,0 +1,7 @@
+{
+  "appId": "com.nodemse.jwpubcreator",
+  "appName": "JWPUB Creator",
+  "webDir": "www",
+  "server": { "androidScheme": "https" },
+  "android": { "allowMixedContent": false }
+}
