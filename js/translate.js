@@ -340,7 +340,7 @@ export async function openTranslateDialog() {
     <div class="listbox" id="t_list" style="max-height:230px"></div><div class="hint" id="t_sel">Aucune langue choisie.</div>
     <label class="fld"><span>Moteur</span><select id="t_eng"><option value="google">Google Traduction (gratuit)</option><option value="claude">Claude (clé API)</option></select></label>`,
   [['cancel', 'Annuler'], ['ok', 'Créer la traduction', true]], {
-    wide: true, validate: () => (pick ? '' : 'Choisissez une langue.'),
+    wide: true, validate: () => (pick != null ? '' : 'Choisissez une langue.'),
     onOpen: (d) => {
       $('#t_eng', d).value = settings().engine;
       const draw = () => {
