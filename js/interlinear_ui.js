@@ -1,5 +1,5 @@
 // Page « Interlinéaire » : trois fichiers en entrée, deux .jwpub en sortie.
-import { buildDictionaryFr, buildInterlinear, readJwpub } from './interlinear.js';
+import { buildDictionaryFr, buildInterlinear, readJwpub, notesRefs, resolveVerses } from './interlinear.js';
 
 const $ = (s) => document.querySelector(s);
 const files = {};
@@ -48,7 +48,9 @@ $('#go').addEventListener('click', async () => {
   try {
     SQL = SQL || await initSqlJs({ locateFile: (n) => `vendor/${n}` });
     log('Dictionnaire de Strong…'); await wait();
-    const dict = await buildDictionaryFr(SQL, files.str, tr, { onProgress: () => {}, notes });
+    const nwt0 = await readJwpub(SQL, files.nwt);
+    const verseIds = await resolveVerses(nwt0, notesRefs(notes)); nwt0.db.close();
+    const dict = await buildDictionaryFr(SQL, files.str, tr, { onProgress: () => {}, notes, verseIds });
     log(`Str_F : ${dict.stats.translated} entrées en français sur ${dict.stats.entries}.`);
     log('Lecture de la Bible d’étude et de l’interlinéaire…'); await wait();
     const nwt = await readJwpub(SQL, files.nwt), kjs = await readJwpub(SQL, files.kjs);

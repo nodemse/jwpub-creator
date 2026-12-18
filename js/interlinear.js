@@ -94,6 +94,9 @@ export function frTypo(html) {
 // ---------------------------------------------------------------- dictionnaire de Strong
 const IT = /<a class="it" href="[^"]*"><strong>[^<]*<\/strong>\s*<span class="du-fontSize--baseMinus1">\[([HG]\d+)\]<\/span><\/a>/g;
 const PRON = '</em>)</span>';
+const LEMMA = /<span style="color: #[0-9a-fA-F]+;">([^<]*)<\/span>\s*([^<]*)<\/strong>/;
+/** { lemma, tr } d’une entrée : mot hébreu ou grec et sa translittération. */
+const lemmaOf = (p) => { const m = p.match(LEMMA); return { lemma: m ? m[1].trim() : '', tr: m ? m[2].trim() : '' }; };
 const entryNum = (p) => (p.match(/<span class="du-fontSize--baseMinus1">([HG]\d+)\s/) || [])[1] || null;
 
 /** Sépare un paragraphe d’entrée en { head, tail, close } (tail = définition anglaise). */
@@ -131,7 +134,7 @@ const COVER_FR = {
 };
 
 /** Construit Str_F à partir de Str_E (lu avec readJwpub) et du dictionnaire de traductions { H1: "…" }. */
-export async function buildDictionaryFr(SQL, srcBytes, tr, { onProgress = () => {}, notes = {} } = {}) {
+export async function buildDictionaryFr(SQL, srcBytes, tr, { onProgress = () => {}, notes = {}, verseIds = new Map() } = {}) {
   const src = await readJwpub(SQL, srcBytes);
   const db = src.db, p0 = src.manifest.publication;
   const kNew = await derivePubKey(LANG_F, p0.symbol, p0.year, 0);
@@ -143,14 +146,15 @@ export async function buildDictionaryFr(SQL, srcBytes, tr, { onProgress = () => 
     const h = await decryptContent(blob, src.key);
     for (const m of h.matchAll(/<p id="p\d+"[\s\S]*?<\/p>/g)) {
       const num = entryNum(m[0]); if (!num) continue;
-      const hm = m[0].match(/<span style="color: #66a333;">[^<]*<\/span>\s*([^<]*)<\/strong>/);
-      loc.set(num, { meps: mid, pid: +(m[0].match(/data-pid="(\d+)"/) || [])[1], tr: hm ? hm[1].trim() : '' });
+      const lm = lemmaOf(m[0]);
+      loc.set(num, { meps: mid, pid: +(m[0].match(/data-pid="(\d+)"/) || [])[1], tr: lm.tr, lemma: lm.lemma });
     }
   }
 
   const docs = q(db, 'SELECT DocumentId, MepsDocumentId, Title FROM Document WHERE Content IS NOT NULL');
   const mepsOf = new Map(docs.map((d) => [d.DocumentId, d.MepsDocumentId]));
   let n = 0;
+  const cstate = new Map(), cites = [], entryRid = new Map();
   await recode(db, 'Document', ['Content'], src.key, kNew, (html, rid) => {
     const meps = mepsOf.get(rid) ?? q(db, 'SELECT MepsDocumentId m FROM Document WHERE rowid=?', [rid])[0].m;
     html = html.replace(/<p id="p\d+"[\s\S]*?<\/p>/g, (p) => {
@@ -163,12 +167,27 @@ export async function buildDictionaryFr(SQL, srcBytes, tr, { onProgress = () => 
       }
       stats.entries++;
       const num = entryNum(p);
+      const pid0 = +(p.match(/data-pid="(\d+)"/) || [])[1];
       let out;
-      if (tr[num]) { out = e.head + ' ' + expandTail(tr[num] + (notes[num] || ''), e.tail, loc) + e.close; stats.translated++; }
+      if (tr[num]) {
+        // [[b:livre:chapitre:verset|libellé]] -> lien biblique officiel (<a href data-bid class="b">) + ligne BibleCitation
+        const withVerses = (tr[num] + (notes[num] || '')).replace(/\[\[b:(\d+):(\d+):(\d+)(?:-(\d+))?\|([^\]]+)\]\]/g, (_, b, c, v, v2, label) => {
+          const f = verseIds.get(`${b}:${c}:${v}`), l = verseIds.get(`${b}:${c}:${v2 || v}`);
+          if (!f || !l) return label;
+          const st = cstate.get(rid) || cstate.set(rid, { block: 0, last: -1, el: 0 }).get(rid);
+          if (st.last !== pid0) { st.block++; st.el = 0; st.last = pid0; }
+          st.el++;
+          const href = `jwpub://b/NWTR/${b}:${c}:${v}-${b}:${c}:${v2 || v}`;
+          cites.push({ rid, block: st.block, element: st.el, pid: pid0, first: f, last: l, href, sort: cites.length + 1 });
+          return `<a href="${href}" data-bid="${st.block}-${st.el}" class="b">${esc(label)}</a>`;
+        });
+        out = e.head + ' ' + expandTail(withVerses, e.tail, loc) + e.close; stats.translated++;
+      }
       else { out = p; stats.missing.push(num); }
       out = toF(out);
-      const pid = +(p.match(/data-pid="(\d+)"/) || [])[1];
-      index[num] = { meps, pid, html: out };
+      const pid = pid0;
+      index[num] = { meps, pid, html: out, lemma: (loc.get(num) || {}).lemma || '' };
+      entryRid.set(num, rid);
       return out;
     });
     if (++n % 20 === 0) onProgress(`Dictionnaire : document ${n}`);
@@ -182,6 +201,34 @@ export async function buildDictionaryFr(SQL, srcBytes, tr, { onProgress = () => 
     for (const s of paragraphSpans(html)) upd.run([s.begin, s.end, did, s.pid]);
   }
   upd.free();
+
+  // Les liens ajoutés dans les notes (versets + renvois vers d’autres entrées) doivent être déclarés dans les tables de liens
+  db.run("UPDATE Hyperlink SET Link=REPLACE(Link,'p/E:43','p/F:43') WHERE Link LIKE '%p/E:43%'");
+  const lastId = () => qa(db, 'SELECT last_insert_rowid()')[0][0];
+  const firstBc = new Map(), lastBc = new Map();
+  for (const c of cites) {
+    db.run('INSERT INTO Hyperlink (Link, MajorType, KeySymbol, Track, MepsDocumentId, MepsLanguageIndex, IssueTagNumber) VALUES (?, NULL, NULL, NULL, NULL, ?, 0)', [c.href, LANG_F]);
+    const hid = lastId();
+    db.run('INSERT INTO DocumentHyperlink (DocumentId, HyperlinkId, BeginParagraphOrdinal, EndParagraphOrdinal, SortPosition) VALUES (?, ?, ?, ?, ?)', [c.rid, hid, c.pid, c.pid, c.sort]);
+    db.run('INSERT INTO BibleCitation (DocumentId, BlockNumber, ElementNumber, FirstBibleVerseId, LastBibleVerseId, BibleVerseId, ParagraphOrdinal, MarginalClassification, SortPosition, HyperlinkId) VALUES (?, ?, ?, ?, ?, NULL, ?, 0, ?, ?)', [c.rid, c.block, c.element, c.first, c.last, c.pid, c.sort, hid]);
+    const bc = lastId(); if (!firstBc.has(c.rid)) firstBc.set(c.rid, bc); lastBc.set(c.rid, bc);
+  }
+  for (const [rid, f] of firstBc) db.run('UPDATE Document SET FirstBibleCitationId=?, LastBibleCitationId=?, HasLinks=1 WHERE DocumentId=?', [f, lastBc.get(rid), rid]);
+  stats.citations = cites.length;
+  for (const num of Object.keys(notes)) {
+    const e = index[num]; if (!e) continue; const rid = entryRid.get(num);
+    for (const m of e.html.matchAll(/<a class="it" href="jwpub:\/\/(p\/F:(\d+)\/(\d+)-(\d+))"[^>]*>[\s\S]*?\[([HG]\d+)\]/g)) {
+      let il = (qa(db, 'SELECT InternalLinkId FROM InternalLink WHERE Link=?', [m[1]])[0] || [])[0];
+      if (!il) {
+        const t = loc.get(m[5]) || {};
+        db.run('INSERT INTO InternalLink (Link, Caption, CaptionRich, MepsDocumentId, BeginParagraphOrdinal, EndParagraphOrdinal) VALUES (?, ?, ?, ?, ?, ?)', [m[1], `<span class="eloc">Str</span> <span class="etitle">${esc(t.tr || '')}${NBSP}[${m[5]}]</span>`, '', +m[2], +m[3], +m[4]]);
+        il = lastId();
+      }
+      if (qa(db, 'SELECT 1 FROM DocumentInternalLink WHERE DocumentId=? AND InternalLinkId=? AND BeginParagraphOrdinal=?', [rid, il, e.pid]).length) continue;
+      db.run('INSERT INTO Hyperlink (Link, MajorType, KeySymbol, Track, MepsDocumentId, MepsLanguageIndex, IssueTagNumber) VALUES (?, NULL, NULL, NULL, NULL, 0, 0)', [m[1]]);
+      db.run('INSERT INTO DocumentInternalLink (DocumentId, InternalLinkId, BeginParagraphOrdinal, EndParagraphOrdinal, SortPosition, HyperlinkId) VALUES (?, ?, ?, ?, 1, ?)', [rid, il, e.pid, e.pid, lastId()]);
+    }
+  }
 
   // extraits internes (renvois « it ») : le contenu devient la version française de l’entrée
   const byDoc = new Map();
@@ -417,10 +464,9 @@ export async function buildInterlinear(SQL, nwt, kjs, dict, align, { onProgress 
     const e = dict.index[num]; if (!e) { extractOf.set(num, null); return null; }
     const id = nextExtract++;
     // contenu de l’extrait : l’entrée, sans les renvois vers d’autres publications (non fournies)
-    let html = e.html.replace(/<a class="xt"[^>]*><span class="du-fontSize--baseMinus1">🔗<\/span><\/a>/g, '').replace(/<a class="xt"[^>]*>([^<]*)<\/a>/g, '$1');
+    let html = e.html.replace(/<a class="xt"[^>]*><span class="du-fontSize--baseMinus1">🔗<\/span><\/a>/g, '').replace(/<a class="xt"[^>]*>([^<]*)<\/a>/g, '$1').replace(/<a [^>]*class="b"[^>]*>([^<]*)<\/a>/g, '$1');
     html = html.replace(/<tt>\s*<\/tt>/g, '');
-    const hm = e.html.match(/<span style="color: #66a333;">[^<]*<\/span>\s*([^<]*)<\/strong>/);
-    const translit = hm ? hm[1].trim() : '';
+    const translit = lemmaOf(e.html).tr;
     const cap = `<span class="eloc">${dictTitle}</span> <span class="etitle">${num} — ${esc(translit)}</span>`;
     insExtract.run([id, `p/F:${e.meps}/${e.pid}-${e.pid}`, cap, '', await encryptContent(html, kNew), refId, e.meps, 13, e.pid, e.pid]);
     extractOf.set(num, id); stats.extracts++;
@@ -455,7 +501,8 @@ export async function buildInterlinear(SQL, nwt, kjs, dict, align, { onProgress 
       const code = pref + n; const id = idOf.get(n); const e = dict.index[code];
       const hot = n === '3068' || n === '3069' || /Jéhovah/.test(text) ? ' style="color:#f1a100;"' : '';
       stats.linked++;
-      return id && e ? `<a class="xt" data-xtid="${id}"${hot} href="jwpub://p/F:${e.meps}/${e.pid}-${e.pid}">${n}</a> ` : n + ' ';
+      // le mot hébreu ou grec de l’entrée (lemme) remplace le numéro ; le lien mène toujours à l’entrée du dictionnaire
+      return id && e ? `<a class="xt" data-xtid="${id}"${hot} href="jwpub://p/F:${e.meps}/${e.pid}-${e.pid}">${e.lemma || n}</a> ` : n + ' ';
     }).join('');
     const blob = qa(db, 'SELECT Content FROM BibleChapter WHERE BibleChapterId=?', [ch.id])[0][0];
     const res = await decryptContent(blob, nwt.key).then((h) => annotateVerses(h, pieces, linkFor, { rtSmall: true }));
@@ -531,4 +578,24 @@ export async function buildInterlinear(SQL, nwt, kjs, dict, align, { onProgress 
   });
   db.close();
   return { ...out, stats, issues };
+}
+
+/** Références « livre:chapitre:verset » citées dans les notes ([[b:…|libellé]]). */
+export function notesRefs(notes) {
+  const refs = new Set();
+  for (const t of Object.values(notes)) for (const m of t.matchAll(/\[\[b:(\d+):(\d+):(\d+)(?:-(\d+))?\|/g)) { refs.add(`${m[1]}:${m[2]}:${m[3]}`); if (m[4]) refs.add(`${m[1]}:${m[2]}:${m[4]}`); }
+  return refs;
+}
+
+/** BibleVerseId de chaque référence, lu dans la Bible d’étude (nwt, lue avec readJwpub). */
+export async function resolveVerses(nwt, refs) {
+  const out = new Map();
+  for (const ref of refs) {
+    const [b, c, v] = ref.split(':').map(Number);
+    const ch = q(nwt.db, 'SELECT FirstVerseId f, LastVerseId l FROM BibleChapter WHERE BookNumber=? AND ChapterNumber=?', [b, c])[0]; if (!ch) continue;
+    for (const [id, blob] of qa(nwt.db, 'SELECT BibleVerseId, Content FROM BibleVerse WHERE BibleVerseId BETWEEN ? AND ? AND Content IS NOT NULL', [ch.f, ch.l])) {
+      if ((await decryptContent(blob, nwt.key)).includes(`id="v${b}-${c}-${v}"`)) { out.set(ref, id); break; }
+    }
+  }
+  return out;
 }

@@ -9,7 +9,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 globalThis.fflate = require(path.join(root, 'vendor/fflate.js'));
 const initSqlJs = require(path.join(root, 'vendor/sql-wasm.js'));
 const SQL = await initSqlJs({ locateFile: (f) => path.join(root, 'vendor', f) });
-const { buildDictionaryFr, buildInterlinear, readJwpub } = await import(path.join(root, 'js/interlinear.js'));
+const { buildDictionaryFr, buildInterlinear, readJwpub, notesRefs, resolveVerses } = await import(path.join(root, 'js/interlinear.js'));
 
 const [nwtPath, kjsPath, strPath, outDir] = process.argv.slice(2);
 if (!outDir) { console.error('Usage : node tools/build_interlinear.mjs nwtsty_F.jwpub KJS.jwpub Str_E.jwpub sortie/'); process.exit(1); }
@@ -22,11 +22,13 @@ for (const f of fs.readdirSync(path.join(root, 'i18n/fr'))) {
 }
 const log = (s) => console.log(s);
 log('Dictionnaire…');
-const dict = await buildDictionaryFr(SQL, fs.readFileSync(strPath), tr, { onProgress: () => {}, notes });
+const nwt = await readJwpub(SQL, fs.readFileSync(nwtPath));
+const verseIds = await resolveVerses(nwt, notesRefs(notes));
+log(`  versets cités dans les notes : ${verseIds.size}/${notesRefs(notes).size}`);
+const dict = await buildDictionaryFr(SQL, fs.readFileSync(strPath), tr, { onProgress: () => {}, notes, verseIds });
 fs.writeFileSync(path.join(outDir, dict.fileName), dict.jwpub);
 log(`  ${dict.fileName} : ${dict.stats.translated}/${dict.stats.entries} entrées traduites`);
 log('Bible interlinéaire…');
-const nwt = await readJwpub(SQL, fs.readFileSync(nwtPath));
 const kjs = await readJwpub(SQL, fs.readFileSync(kjsPath));
 const res = await buildInterlinear(SQL, nwt, kjs, dict, align, { onProgress: () => {} });
 fs.writeFileSync(path.join(outDir, res.fileName), res.jwpub);
