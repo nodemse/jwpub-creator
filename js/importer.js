@@ -7,6 +7,10 @@ const utf8 = new TextDecoder();
 const rowsOf = (db, sql) => { const r = db.exec(sql)[0]; return r ? r.values : []; };
 const objs = (db, sql) => { const r = db.exec(sql)[0]; return r ? r.values.map((v) => Object.fromEntries(r.columns.map((c, i) => [c, v[i]]))) : []; };
 const uid = () => crypto.randomUUID();
+/** Les .jwpub ne contiennent pas tous les mêmes tables/colonnes (anciennes publications, autres versions du schéma) : on lit ce qui existe. */
+const safe = (fn, dflt) => { try { return fn(); } catch { return dflt; } };
+const colsOf = (db, table) => safe(() => rowsOf(db, `PRAGMA table_info(${table})`).map((r) => r[1]), []);
+
 
 /** Ouvre un .jwpub : renvoie un projet complet {meta, docs, menu, extracts, media} que l'on peut modifier puis régénérer. */
 export async function importJwpub(file, SQL, meps = null) {
@@ -22,8 +26,8 @@ export async function importJwpub(file, SQL, meps = null) {
     const P = objs(db, 'SELECT * FROM Publication')[0];
     const mp = manifest.publication || {};
     const langSym = meps?.language(P.MepsLanguageIndex)?.symbol || (manifest.name || '').replace(/\.jwpub$/i, '').split('_')[1] || 'F';
-    const attrs = rowsOf(db, 'SELECT Attribute FROM PublicationAttribute').map((r) => r[0]);
-    const ipr = objs(db, 'SELECT * FROM PublicationIssueProperty')[0];
+    const attrs = safe(() => rowsOf(db, 'SELECT Attribute FROM PublicationAttribute').map((r) => r[0]), []);
+    const ipr = safe(() => objs(db, 'SELECT * FROM PublicationIssueProperty')[0], undefined);
     const meta = {
       title: P.Title, shortTitle: P.ShortTitle || P.Title, displayTitle: P.DisplayTitle, referenceTitle: P.ReferenceTitle, undatedReferenceTitle: P.UndatedReferenceTitle,
       symbol: P.Symbol, undatedSymbol: P.UndatedSymbol, uniqueSymbol: P.UniqueSymbol, englishSymbol: P.EnglishSymbol, uniqueEnglishSymbol: P.UniqueEnglishSymbol,
@@ -46,7 +50,11 @@ export async function importJwpub(file, SQL, meps = null) {
 
     // extraits : bibliothèque + lien data-jw-xt sur chaque ancre
     const extracts = []; const xtById = new Map();
-    for (const x of objs(db, 'SELECT e.*, p.Symbol AS RSym, p.Year AS RYear, p.MepsLanguageIndex AS RLang, p.Title AS RTitle, p.ShortTitle AS RShort, p.Type AS RType, p.PublicationType AS RPType, p.PublicationCategorySymbol AS RCat FROM Extract e LEFT JOIN RefPublication p ON p.RefPublicationId = e.RefPublicationId ORDER BY e.ExtractId')) {
+    const refCols = colsOf(db, 'RefPublication');
+    const refSel = [['Symbol', 'RSym'], ['Year', 'RYear'], ['MepsLanguageIndex', 'RLang'], ['Title', 'RTitle'], ['ShortTitle', 'RShort'], ['Type', 'RType'], ['PublicationType', 'RPType'], ['PublicationCategorySymbol', 'RCat']]
+      .map(([c, a]) => (refCols.includes(c) ? `p.${c} AS ${a}` : `NULL AS ${a}`)).join(', ');
+    const extractRows = safe(() => objs(db, `SELECT e.*, ${refSel} FROM Extract e LEFT JOIN RefPublication p ON p.RefPublicationId = e.RefPublicationId ORDER BY e.ExtractId`), []);
+    for (const x of extractRows) {
       const cap = x.Caption || '';
       const loc = /class="eloc">(.*?)<\/span>/s.exec(cap)?.[1] || '', tit = /class="etitle">(.*?)<\/span>/s.exec(cap)?.[1] || '';
       const bible = (x.Link || '').startsWith('c/');
@@ -71,7 +79,7 @@ export async function importJwpub(file, SQL, meps = null) {
     }
 
     // menu : PublicationViewItem -> arbre
-    const items = objs(db, 'SELECT i.PublicationViewItemId AS id, i.ParentPublicationViewItemId AS parent, i.Title AS title, i.DefaultDocumentId AS def FROM PublicationViewItem i ORDER BY i.PublicationViewItemId');
+    const items = safe(() => objs(db, 'SELECT i.PublicationViewItemId AS id, i.ParentPublicationViewItemId AS parent, i.Title AS title, i.DefaultDocumentId AS def FROM PublicationViewItem i ORDER BY i.PublicationViewItemId'), []);
     const kids = new Map(); for (const it of items) { if (!kids.has(it.parent)) kids.set(it.parent, []); kids.get(it.parent).push(it); }
     const build = (it) => {
       const ch = kids.get(it.id);
@@ -81,7 +89,7 @@ export async function importJwpub(file, SQL, meps = null) {
     const menu = (kids.get(-1) || []).map((it) => { const n = build(it); return n && n.children ? n : n ? { id: uid(), title: it.title, children: [n] } : null; }).filter(Boolean);
 
     // médias (fichiers + propriétés)
-    const mrows = new Map(objs(db, 'SELECT FilePath, Label, Caption, CreditLine, CategoryType, SuppressZoom, SizeConstraint FROM Multimedia WHERE FilePath IS NOT NULL').map((r) => [r.FilePath, r]));
+    const mrows = new Map(safe(() => objs(db, 'SELECT * FROM Multimedia WHERE FilePath IS NOT NULL'), []).map((r) => [r.FilePath, r])); // « * » : SuppressZoom, SizeConstraint… n’existent pas dans toutes les versions
     const media = [];
     for (const [name, bytes] of Object.entries(inner)) {
       if (name.endsWith('.db')) continue;
