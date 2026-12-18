@@ -21,7 +21,7 @@ export async function readPub(bytes, SQL) {
     const meta = { symbol: P.Symbol, year: P.Year, issueTag: Number(P.IssueTagNumber) || 0, langIndex: P.MepsLanguageIndex, title: P.Title, shortTitle: P.ShortTitle || P.Title, refTitle: P.ReferenceTitle || P.Title, pubType: P.PublicationType, cat: P.PublicationCategorySymbol, type: P.Type };
     const key = await derivePubKey(meta.langIndex, meta.symbol, meta.year, meta.issueTag);
     const docs = [];
-    for (const r of objs(db, 'SELECT DocumentId, MepsDocumentId, Class, Title, TocTitle, ContextTitle, FirstPageNumber, LastPageNumber, Content FROM Document ORDER BY DocumentId')) {
+    for (const r of objs(db, 'SELECT * FROM Document ORDER BY DocumentId') /* « * » : les anciennes publications n’ont pas toutes les colonnes (ex. ContextTitle) */) {
       if (!r.Content) continue;
       docs.push({ id: r.DocumentId, mepsId: r.MepsDocumentId, cls: r.Class, title: (r.Title || r.TocTitle || '').replace(/<[^>]+>/g, ''), context: r.ContextTitle || '', first: r.FirstPageNumber || null, last: r.LastPageNumber || null, html: await decryptContent(r.Content, key) });
     }
