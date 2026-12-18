@@ -67,7 +67,7 @@ export function processDocument(rawHtml, ctx, docTitle = '') {
     if (e.getAttribute('style') === '') e.removeAttribute('style');
   });
   frag.querySelectorAll('textarea').forEach((t) => { t.textContent = ''; });
-  const zw = (n) => n.childNodes.forEach((c) => (c.nodeType === 3 ? (c.data = c.data.replace(/\u200b/g, '')) : zw(c)));
+  const zw = (n) => n.childNodes.forEach((c) => (c.nodeType === 3 ? (c.data = c.data.replace(/(?<!-)\u200b/g, '')) : zw(c)));
   zw(frag);
 
   // -- images

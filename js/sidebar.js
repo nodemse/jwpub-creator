@@ -5,7 +5,8 @@ import { icon } from './icons.js';
 import { DOC_CLASSES, docClassLabel } from './catalog.js';
 import { selectDoc, newDoc, removeDocAt, flush, loadDoc, mediaUrl, addMedia, extOf, nextImageName, docTitle } from './project.js';
 import { editExtract } from './links.js';
-import { profileOf, boxHtml } from './profiles.js';
+import { profileOf, boxHtml, wtColorOf } from './profiles.js';
+import { blockCatalog } from './blocks.js';
 
 const pane = (t) => $(`#side .tabpane[data-tab="${t}"]`);
 export function showTab(t) {
@@ -286,30 +287,36 @@ export function renderStruct() {
   if (prof.struct) prof.struct(body, { $, toast });
 }
 // ------------------------------------------------------------------------------------------------ BLOCS (palette à glisser)
-const GENERIC_BLOCKS = [
-  ['Paragraphe', '<p>Nouveau paragraphe.</p>'], ['Intertitre', '<h2><strong>Intertitre</strong></h2>'], ['Sous-titre', '<h3><strong>Sous-titre</strong></h3>'],
-  ['Liste à puces', '<ul><li><p>Premier élément</p></li><li><p>Deuxième élément</p></li></ul>'], ['Encadré', boxHtml('TITRE DE L’ENCADRÉ')],
-  ['Question', '<p class="qu"><strong>1.</strong> Question ?</p>'], ['Filet de séparation', '<hr class="du-width--oneQuarter du-borderColor--coolGray-300 du-borderWidth--2 du-margin-top--0 du-margin-bottom--8">'],
-];
 export function renderBlocks() {
-  const p = pane('blocks'); if (!S.project) return; const prof = profileOf(S.project.meta);
+  const p = pane('blocks'); if (!S.project) return; const prof = profileOf(S.project.meta); const oldQ = $('#blkQ', p)?.value || '';
+  const d = S.project.docs[S.index]; const col = wtColorOf(S.editor?.getHtml?.() || d?.html || '');
   const items = [...(prof.insert || []).map((it) => ({ label: it.label, html: it.html, run: it.run, icon: it.icon })), ];
-  const row = (it) => { const r = document.createElement('div'); r.className = 'blk-row'; r.draggable = true; r.innerHTML = `<span class="gr">⠿</span><span>${esc(it.label)}</span>`;
+  const row = (it) => { const r = document.createElement('div'); r.className = 'blk-row'; r.draggable = true; r.title = it.hint || ''; r.innerHTML = `<span class="gr">⠿</span><span class="bl"><b>${esc(it.label)}</b>${it.hint ? `<small>${esc(it.hint)}</small>` : ''}</span>`;
     r.addEventListener('dragstart', (e) => { S.dragBlock = it; e.dataTransfer.effectAllowed = 'copy'; e.dataTransfer.setData('application/x-jw-block', '1'); e.dataTransfer.setData('text/plain', it.label); });
     r.addEventListener('dragend', () => { setTimeout(() => { S.dragBlock = null; }, 50); });
-    r.addEventListener('click', () => { if (it.run) return it.run(); const html = typeof it.html === 'function' ? it.html() : it.html; S.editor.insertHtml(html); });
+    r.addEventListener('click', () => { if (it.run) return it.run(); const html = typeof it.html === 'function' ? it.html() : it.html; if (it.inline) return S.editor.insertInline(html); S.editor.insertHtml(html); });
     return r; };
-  p.innerHTML = `<div class="pane-head"><h3>Blocs</h3></div><div class="note" style="margin:8px">Glissez un bloc dans le document (un trait bleu montre l’endroit), ou cliquez pour l’insérer sous le curseur. Dans le texte, la poignée <b>⠿</b> à gauche d’un bloc le déplace.</div><div class="pane-body" id="blkBody"></div>`;
-  const body = $('#blkBody', p);
-  const sec = (t, list) => { const h = document.createElement('div'); h.className = 'blk-h'; h.textContent = t; body.append(h); list.forEach((it) => body.append(row(it))); };
-  if (items.length) sec(`${prof.label} — éléments spécifiques`, items);
-  sec('Blocs généraux', GENERIC_BLOCKS.map(([label, html]) => ({ label, html })));
+  p.innerHTML = `<div class="pane-head"><h3>Blocs</h3></div><div style="padding:0 8px 6px"><input id="blkQ" type="search" placeholder="Rechercher un bloc ou une balise…" aria-label="Rechercher un bloc" style="width:100%"></div><div class="note" style="margin:0 8px 8px">Glissez un bloc dans le document (un trait bleu montre l’endroit), ou cliquez pour l’insérer sous le curseur. Les balises « dans le texte » s’appliquent à la sélection.</div><div class="pane-body" id="blkBody"></div>`;
+  const body = $('#blkBody', p); const open = new Set(JSON.parse(localStorage.getItem('jwc.blkOpen') || '["spec","titres","texte"]'));
+  const cats = [...(items.length ? [{ id: 'spec', label: `${prof.label} — éléments spécifiques`, items }] : []), ...blockCatalog({ c: col || 'coral-500' }, () => S.editor)];
+  const draw = () => {
+    const q = $('#blkQ', p).value.trim().toLowerCase(); body.innerHTML = '';
+    for (const cat of cats) {
+      const list = cat.items.filter((it) => !q || `${it.label} ${it.hint || ''}`.toLowerCase().includes(q)); if (!list.length) continue;
+      const h = document.createElement('div'); h.className = 'blk-h blk-cat'; const isOpen = q || open.has(cat.id);
+      h.innerHTML = `<span>${isOpen ? '▾' : '▸'} ${esc(cat.label)}</span><small>${list.length}</small>`;
+      h.addEventListener('click', () => { if (q) return; open.has(cat.id) ? open.delete(cat.id) : open.add(cat.id); localStorage.setItem('jwc.blkOpen', JSON.stringify([...open])); draw(); });
+      body.append(h); if (isOpen) list.forEach((it) => body.append(row(it)));
+    }
+    if (!body.children.length) body.innerHTML = '<div class="empty">Aucun bloc ne correspond.</div>';
+  };
+  $('#blkQ', p).value = oldQ; $('#blkQ', p).addEventListener('input', draw); draw();
 }
 export function initSidebar() {
   initResize();
   $$('#rail button').forEach((b) => b.addEventListener('click', async () => { if (b.dataset.tab === 'catalog') { const { openCatalog } = await import('./library.js'); return openCatalog(); } showTab(b.dataset.tab); }));
   const all = () => { renderDocs(); renderBlocks(); renderMenu(); renderMedia(); renderExtracts(); renderSearch(); renderStruct(); };
-  on('project', all); on('doc', () => { renderDocs(); }); on('menu', renderMenu); on('media', () => { renderMedia(); renderMenu(); }); on('selection', () => { if (pane('media').classList.contains('active')) renderMedia(); });
+  on('project', all); on('doc', () => { renderDocs(); renderBlocks(); }); on('menu', renderMenu); on('media', () => { renderMedia(); renderMenu(); }); on('selection', () => { if (pane('media').classList.contains('active')) renderMedia(); });
   on('extracts', renderExtracts); on('medialinks', renderMedia);
   on('changed', (w) => { if (w === 'docmeta') renderDocs(); });
 }

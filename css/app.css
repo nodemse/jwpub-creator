@@ -188,3 +188,8 @@ body.dock-open #ed-scroll, body.dock-open #ed-toolbar { margin-right: min(400px,
 .blk-row .gr{color:var(--fg-2)}
 .blk-h{font-weight:700;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--fg-2);margin:12px 2px 2px}
 .row.drop-before{box-shadow:0 -2px 0 var(--accent,#2f6fed)}.row.drop-after{box-shadow:0 2px 0 var(--accent,#2f6fed)}
+
+::highlight(jw-nbsp) { background-color: rgba(59, 130, 246, .38); color: inherit; }
+
+.blk-row .bl { display: flex; flex-direction: column; min-width: 0; } .blk-row .bl small { color: var(--fg-2); font-size: 11px; font-family: ui-monospace, Menlo, Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.blk-cat { cursor: pointer; display: flex; justify-content: space-between; align-items: center; user-select: none; } .blk-cat small { color: var(--fg-2); font-weight: 400; }

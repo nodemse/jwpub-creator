@@ -114,7 +114,26 @@ const SETS = {
   ],
 };
 
+/** Titres officiels supplémentaires (balises vues dans les publications). */
+const HEADINGS = [
+  st('h4', 'Titre de niveau 4 (H4)', 'h4'), st('h5', 'Titre de niveau 5 / chiffre (H5)', 'h5'),
+  st('h2rule', 'Intertitre avec filet (headingRuleBottom)', 'h2', 'headingRuleBottom'),
+  st('cover', 'Titre de couverture (coverTtl)', 'h1', 'coverTtl'), st('featureH1', 'Titre de rubrique (featureTtl)', 'h1', 'featureTtl'),
+  st('feature', 'Titre de rubrique en paragraphe (featureTtl)', 'p', 'featureTtl'), st('byline', 'Signature de l’auteur (byline)', 'p', 'byline'),
+  st('notop', 'Paragraphe sans marge haute (noTopMargin)', 'p', 'noTopMargin'),
+];
+/** Les classes de paragraphe « s » de collector.css (sa … sz), avec leur usage dans les publications. */
+const OFFICIAL = [
+  ['sa', 'ouverture, grand texte indenté'], ['sb', 'texte courant'], ['sc', 'texte court / légende / citation'], ['sd', 'suite d’une phrase (liste de questions)'],
+  ['se', 'légende, sous-titre en gras, entrée de sommaire'], ['sf', 'texte gris'], ['sg', 'texte courant (variante)'], ['sh', 'salutation d’une lettre'],
+  ['si', 'texte informatif indenté'], ['sj', 'signature d’une lettre'], ['sk', 'référence avec retrait de première ligne'], ['sl', 'retrait suspendu large'],
+  ['sm', 'entrée de sommaire avec page'], ['sn', 'ligne de sommaire / légende en gras'], ['so', 'élément de programme'], ['sp', 'retrait suspendu'],
+  ['sq', 'texte gris (variante)'], ['sr', 'texte courant (variante)'], ['ss', 'titre moyen en gras'], ['st', 'grand titre gras / mention de droits'],
+  ['su', 'élément de liste numérotée'], ['sv', 'renvoi « Voir aussi »'], ['sw', 'question avec références'], ['sx', 'liste à retrait suspendu'],
+  ['sy', 'renvoi indenté'], ['sz', 'liste imbriquée'],
+].map(([c, d]) => st('o_' + c, `Style « ${c} » — ${d}`, 'p', c));
+
 /** Groupes de styles pour un type de publication : général, spécifique, divers. */
 export function styleGroups(profileId) {
-  return [...(SETS[profileId] || []), { group: 'Général', items: BASE }, { group: 'Divers', items: MISC }];
+  return [...(SETS[profileId] || []), { group: 'Général', items: BASE }, { group: 'Divers', items: MISC }, { group: 'Titres officiels', items: HEADINGS }, { group: 'Tous les styles de paragraphe (sa à sz)', items: OFFICIAL }];
 }

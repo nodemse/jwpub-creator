@@ -47,6 +47,17 @@ S.editor = createEditor({
     takeDragBlock: () => { const b = S.dragBlock; S.dragBlock = null; return b; },
     insertItems: () => { const items = S.project ? profileOf(S.project.meta).insert || [] : []; const d = S.project?.docs[S.index]; if (!d || String(d.kind) !== '40') return items; const c = wtColorOf(S.editor?.getHtml?.() || d.html); return items.map((i) => (i.html ? { ...i, html: wtRecolor(i.html, c) } : i)); },
     openFind: () => toggleFind(true),
+    toast,
+    async editSource(scope) {
+      const html = scope === 'doc' ? S.editor.getHtml() : S.editor.getBlockHtml();
+      if (html == null) return toast('Placez d’abord le curseur dans un bloc.');
+      const fmt = html.replace(/>\s*(?=<(?:\/?(?:div|section|header|aside|figure|figcaption|ul|ol|li|p|h[1-6]|blockquote|table|tr|hr)\b))/g, '>\n');
+      const r = await dialog(`<h3>${scope === 'doc' ? 'HTML du document' : 'HTML du bloc'}</h3><div class="note">C’est le code qui sera écrit dans la publication. Les espaces insécables apparaissent sous la forme « &amp;nbsp; ». Modifiez-le librement : classes, balises, attributs.</div><textarea id="srcTa" spellcheck="false" style="width:100%;height:46vh;font:12.5px/1.45 ui-monospace,Menlo,Consolas,monospace;white-space:pre;tab-size:2">${esc(fmt.replace(/\u00a0/g, '&nbsp;'))}</textarea>`, [['cancel', 'Annuler'], ['ok', 'Appliquer', true]], { wide: true });
+      if (r !== 'ok') return;
+      const v = document.getElementById('srcTa').value.replace(/&nbsp;/g, '\u00a0').replace(/>\n+\s*</g, '><');
+      if (scope === 'doc') S.editor.replaceHtml(v); else S.editor.setBlockHtml(v);
+      toast('HTML appliqué.');
+    },
   },
 });
 

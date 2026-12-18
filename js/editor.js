@@ -178,9 +178,9 @@ async function doImage() {
   const r = await host.pickImage();
   if (r && r.fileName) insertImageObj(r);
 }
-function insertImageObj(r) {
+function insertImageObj(r, cls = '') {
   const src = mediaUrl(r.fileName);
-  const html = `<div class="du-margin-top--8"><figure><img src="${esc(src)}" data-jw-media="${esc(r.fileName)}" alt="${esc(r.alt || '')}" width="${r.width || ''}" height="${r.height || ''}"><figcaption class="figcaption"><p>Légende de l’image.</p></figcaption></figure></div>`;
+  const html = `<div class="${cls || 'du-margin-top--8'}"><figure><img src="${esc(src)}" data-jw-media="${esc(r.fileName)}" alt="${esc(r.alt || '')}" width="${r.width || ''}" height="${r.height || ''}"${cls ? ` class="${cls}"` : ''}><figcaption class="figcaption"><p>Légende de l’image.</p></figcaption></figure></div>`;
   const el = insertAfterCurrent(html);
   const cap = el && el.querySelector('figcaption p'); if (cap) { const r2 = document.createRange(); r2.selectNodeContents(cap); const s = getSelection(); s.removeAllRanges(); s.addRange(r2); }
 }
@@ -196,6 +196,78 @@ function insertBlockHtml(html) { const el = insertAfterCurrent(html); focusFirst
 /** Cahier Vie et ministère : les parties « 1. », « 2. »… sont renumérotées dans l'ordre du document après chaque insertion ou déplacement. */
 function renumber() { if (!host.renumberParts?.()) return; let n = 0; article.querySelectorAll('h3 > strong').forEach((s) => { const t = s.firstChild; if (t && t.nodeType === 3 && /^\d+\.\s/.test(t.nodeValue)) t.nodeValue = t.nodeValue.replace(/^\d+\./, `${++n}.`); }); }
 function insertInline(html) { restoreSelection(); document.execCommand('insertHTML', false, html); normalize(); changed(); syncState(); }
+
+/* ------------------------------------------------------------------------------- ESPACES INSÉCABLES, TYPOGRAPHIE, SOURCE HTML */
+const NBSP = '\u00a0';
+let showInv = localStorage.getItem('jwc.inv') === '1', autoNbsp = localStorage.getItem('jwc.autoNbsp') === '1';
+/** Insère un caractère spécial (espace insécable, trait d'union insécable, etc.) à la position du curseur. */
+function insertChar(ch, restore = true) { if (restore) restoreSelection(); article.focus(); document.execCommand('insertText', false, ch); markOwnNb(); normalize(); changed(); syncState(); }
+/** Marque en bleu les espaces insécables (API CSS Custom Highlight : rien n'est ajouté au HTML). */
+function refreshInvisibles() {
+  if (!window.CSS || !CSS.highlights || typeof Highlight === 'undefined') return;
+  if (!showInv) { CSS.highlights.delete('jw-nbsp'); return; }
+  const rs = []; const w = document.createTreeWalker(article, NodeFilter.SHOW_TEXT); let n;
+  while ((n = w.nextNode())) { const t = n.data; for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); if (c === 0xa0 || c === 0x202f || c === 0x2011) { const r = new Range(); r.setStart(n, i); r.setEnd(n, i + 1); rs.push(r); } } }
+  CSS.highlights.set('jw-nbsp', new Highlight(...rs));
+}
+function setInvisibles(on) { showInv = !!on; localStorage.setItem('jwc.inv', on ? '1' : '0'); refreshInvisibles(); btnRefs.inv && btnRefs.inv.classList.toggle('on', showInv); }
+function setAutoNbsp(on) { autoNbsp = !!on; localStorage.setItem('jwc.autoNbsp', on ? '1' : '0'); }
+/** Typographie française : espace insécable avant : ; ? ! » % et après «, après § et n°, et césure possible après un trait d'union entre deux mots. */
+function typoFr() {
+  let n = 0; const rules = [
+    [/ (?=[:;?!»%])/g, NBSP], [/(«) /g, '$1' + NBSP], [/([§°]) (?=\d)/g, '$1' + NBSP], [/(\p{L})-(?=\p{L})/gu, '$1-\u200b'],
+  ];
+  const walk = (node) => {
+    for (const c of [...node.childNodes]) {
+      if (c.nodeType === 3) { let t = c.data; for (const [re, by] of rules) t = t.replace(re, (...m) => { n++; return typeof by === 'string' ? by.replace('$1', m[1] ?? '') : by; }); if (t !== c.data) c.data = t; }
+      else if (c.nodeType === 1 && !c.matches('.parNum, .fn-symbol, textarea, script, style, .pageNum')) walk(c);
+    }
+  };
+  walk(article); if (n) { normalize(); changed(); } return n;
+}
+/** Option « espaces insécables automatiques » : en tapant : ; ? ! » (ou un espace après «), l'espace voisin devient insécable. */
+/* Chrome transforme en espace normale une espace insécable placée juste avant le curseur dès qu'on tape la lettre suivante :
+   on la mémorise avant la frappe et on la remet après. */
+let nbGuard = null, ownNb = null;
+/** Remplace un caractère sans déplacer le curseur (replaceData ramène sinon le curseur avant le caractère remplacé). */
+function swapChar(n, i, ch) { const s = getSelection(); const keep = s.anchorNode === n && s.isCollapsed ? s.anchorOffset : null; n.replaceData(i, 1, ch); if (keep != null) s.collapse(n, keep); }
+/** Retient l'espace insécable que nous venons d'écrire (juste avant le curseur) : seule celle-là est protégée, pas les espaces insécables de fin de ligne que Chrome crée lui-même. */
+function markOwnNb() { const s = getSelection(); const n = s.anchorNode; ownNb = n && n.nodeType === 3 && s.anchorOffset > 0 && /[\u00a0\u202f]/.test(n.data[s.anchorOffset - 1]) ? { n, i: s.anchorOffset - 1 } : null; }
+article.addEventListener('beforeinput', (e) => {
+  nbGuard = null; if (!/^insert/.test(e.inputType)) return;
+  const s = getSelection(); const n = s.anchorNode; if (!s.isCollapsed || !n || n.nodeType !== 3) return; const o = s.anchorOffset;
+  if (ownNb && ownNb.n === n && ownNb.i === o - 1 && /[\u00a0\u202f]/.test(n.data[o - 1])) nbGuard = { n, i: o - 1, ch: n.data[o - 1] };
+});
+article.addEventListener('input', (e) => {
+  if (nbGuard && nbGuard.n.isConnected && nbGuard.n.data[nbGuard.i] === ' ' && e.inputType === 'insertText' && e.data && e.data !== ' ') swapChar(nbGuard.n, nbGuard.i, nbGuard.ch);
+  nbGuard = null; ownNb = null;
+  if (showInv) refreshInvisibles();
+  if (!autoNbsp || e.inputType !== 'insertText' || !e.data) return;
+  const s = getSelection(); const n = s.anchorNode; if (!s.isCollapsed || !n || n.nodeType !== 3) return; const o = s.anchorOffset;
+  if (/[:;?!»%]/.test(e.data) && o >= 2 && n.data[o - 2] === ' ') swapChar(n, o - 2, NBSP);
+  else if (e.data === ' ' && o >= 2 && n.data[o - 2] === '«') { swapChar(n, o - 1, NBSP); ownNb = { n, i: o - 1 }; }
+});
+article.addEventListener('keydown', (e) => {
+  if (!(e.ctrlKey || e.metaKey) || !e.shiftKey) return;
+  if (e.code === 'Space') { e.preventDefault(); insertChar(NBSP, false); } else if (e.code === 'Minus' || e.code === 'NumpadSubtract') { e.preventDefault(); insertChar('\u2011', false); }
+});
+/** Enveloppe la sélection dans une balise (ex. <sup>, <span class="altsize">). Sans sélection, insère un texte d'exemple. */
+function wrapSelection(tag, cls = '', sample = 'texte') {
+  restoreSelection(); article.focus(); const s = getSelection(); if (!s.rangeCount || !article.contains(s.anchorNode)) return false;
+  const r = s.getRangeAt(0); const el = document.createElement(tag); if (cls) el.className = cls;
+  if (r.collapsed) el.textContent = sample; else el.append(r.extractContents());
+  r.insertNode(el); const r2 = document.createRange(); r2.selectNodeContents(el); s.removeAllRanges(); s.addRange(r2); normalize(); changed(); syncState(); return true;
+}
+const rootOfCurrent = () => { const b = currentBlock(); return b ? rootBlock(b) : null; };
+/** HTML du bloc sous le curseur (tel qu'il sera enregistré dans la publication). */
+function getBlockHtml() {
+  const el = rootOfCurrent(); if (!el) return null; const c = document.createElement('div'); c.append(el.cloneNode(true)); fromEditorDom(c);
+  c.querySelectorAll('[contenteditable]').forEach((e) => e.removeAttribute('contenteditable')); return c.innerHTML.replace(/(?<!-)\u200b/g, '').trim();
+}
+function setBlockHtml(html) {
+  const el = rootOfCurrent(); if (!el) return false; const tpl = document.createElement('template'); tpl.innerHTML = toEditorHtml(html.trim());
+  const first = tpl.content.firstElementChild; el.replaceWith(tpl.content); normalize(); renumber(); changed(); if (first) focusFirstEditable(first); return true;
+}
 
 function doFootnote() {
   const s = getSelection(); if (!s.rangeCount) return;
@@ -393,11 +465,33 @@ function buildToolbar() {
     ]);
   };
 
+  const charsMenu = (e, b) => popupMenu(b, [
+    { icon: 'nbsp', label: 'Espace insécable', hint: 'Ctrl+Maj+Espace : les deux mots ne seront jamais séparés par un retour à la ligne', run: () => insertChar(NBSP) },
+    { icon: 'nbsp', label: 'Espace fine insécable', run: () => insertChar('\u202f') },
+    { icon: 'nbsp', label: 'Trait d’union insécable', hint: 'Ctrl+Maj+-', run: () => insertChar('\u2011') },
+    { icon: 'nbsp', label: 'Trait d’union avec césure possible', hint: 'Comme dans les publications : « année-​là »', run: () => insertChar('-\u200b') },
+    { icon: 'nbsp', label: 'Espace sans chasse (césure possible)', run: () => insertChar('\u200b') },
+    '-',
+    { icon: 'quote', label: 'Guillemets « … »', run: () => { insertChar('«' + NBSP + NBSP + '»'); const s = getSelection(); s.modify('move', 'backward', 'character'); s.modify('move', 'backward', 'character'); } },
+    { icon: 'quote', label: 'Texte omis […]', run: () => insertChar('[…]') },
+    { icon: 'quote', label: 'Points de suspension …', run: () => insertChar('…') },
+    { icon: 'quote', label: 'Tirets – et —', run: () => insertChar('–') },
+    { icon: 'quote', label: 'Symboles § ° n°', run: () => insertChar('§' + NBSP) },
+    '-',
+    { icon: 'wand', label: 'Typographie française dans tout le document', hint: 'Espace insécable avant : ; ? ! » % et après «, césure après les traits d’union', run: () => { const n = typoFr(); host.toast && host.toast(n ? n + ' correction(s) de typographie.' : 'Rien à corriger.'); } },
+    { icon: autoNbsp ? 'check' : 'plus', label: (autoNbsp ? 'Désactiver' : 'Activer') + ' les espaces insécables automatiques', hint: 'En tapant : ; ? ! » ou après «', run: () => { setAutoNbsp(!autoNbsp); host.toast && host.toast(autoNbsp ? 'Espaces insécables automatiques activés.' : 'Espaces insécables automatiques désactivés.'); } },
+    { icon: showInv ? 'check' : 'eye', label: (showInv ? 'Masquer' : 'Afficher') + ' les espaces insécables', run: () => setInvisibles(!showInv) },
+  ]);
+  const srcMenu = (e, b) => popupMenu(b, [
+    { icon: 'code', label: 'HTML du bloc sous le curseur…', run: () => host.editSource && host.editSource('block') },
+    { icon: 'code', label: 'HTML du document entier…', run: () => host.editSource && host.editSource('doc') },
+  ]);
   toolbar.append(
     group(mk(null, 'undo', 'Annuler (Ctrl+Z)', cmd('undo')), mk(null, 'redo', 'Rétablir (Ctrl+Y)', cmd('redo'))),
     group(styleSel),
     group(mk('bold', 'bold', 'Gras (Ctrl+B)', cmd('bold')), mk('italic', 'italic', 'Italique (Ctrl+I)', cmd('italic')), mk('sup', 'sup', 'Exposant', cmd('superscript')), mk('list', 'list', 'Liste à puces', cmd('insertUnorderedList'))),
     group(mk('link', 'link', 'Lien : verset, document, extrait, vidéo, web', linkMenu, 'Lien'), mk(null, 'note', 'Note de bas de page', doFootnote, 'Note'), mk(null, 'image', 'Insérer une image', doImage, 'Image'), mk(null, 'plus', 'Insérer un bloc', insertMenu, 'Insérer')),
+    group(mk(null, 'nbsp', 'Espaces insécables et caractères spéciaux (Ctrl+Maj+Espace = espace insécable)', charsMenu, 'Espaces'), mk('inv', 'pilcrow', 'Afficher les espaces insécables en bleu', () => setInvisibles(!showInv)), mk(null, 'code', 'Voir et modifier le HTML', srcMenu, 'HTML')),
     group(mk(null, 'search', 'Rechercher / remplacer (Ctrl+F)', () => host.openFind && host.openFind(), '')),
     group(mk(null, 'up', 'Monter le bloc', () => moveBlock(-1)), mk(null, 'down', 'Descendre le bloc', () => moveBlock(1)), mk(null, 'trash', 'Supprimer le bloc', deleteBlock)),
   );
@@ -414,7 +508,7 @@ function getHtml() {
   const clone = document.implementation.createHTMLDocument('').importNode(article, true); // document inerte : les <img> ne sont pas chargées
   fromEditorDom(clone);
   clone.querySelectorAll('[contenteditable]').forEach(e => e.removeAttribute('contenteditable'));
-  return clone.innerHTML.replace(/\u200b/g, '').trim();
+  return clone.innerHTML.replace(/(?<!-)\u200b/g, '').trim();
 }
 function replaceHtml(html, keepScroll) {
   const y = scroller.scrollTop;
@@ -429,7 +523,7 @@ function load(o) {
   setDark(!!o.dark);
   suspend = true; article.innerHTML = toEditorHtml(o.html || '<header><h1><strong>Titre</strong></h1></header><div class="bodyTxt"><p>Texte…</p></div>'); suspend = false;
   normalize();
-  scroller.scrollTop = 0;
+  scroller.scrollTop = 0; refreshInvisibles();
 }
 function setDark(d) { document.body.classList.toggle('cc-theme--dark', d); document.body.classList.toggle('cc-theme--light', !d); }
 
@@ -504,7 +598,10 @@ return {
   refreshImages: () => { article.querySelectorAll('img[data-jw-media]').forEach((i) => { i.src = mediaUrl(i.getAttribute('data-jw-media')); }); },
   setImageCaption: (name, text) => { const fig = article.querySelector(`img[data-jw-media="${CSS.escape(name)}"]`)?.closest('figure'); const p = fig?.querySelector('figcaption p'); if (p) { p.textContent = text; changed(); } },
   getImageCaption: (name) => article.querySelector(`img[data-jw-media="${CSS.escape(name)}"]`)?.closest('figure')?.querySelector('figcaption p')?.textContent || '',
-  removeImage: (name) => { const img = article.querySelector(`img[data-jw-media="${CSS.escape(name)}"]`); const box = img && (img.closest('div.du-margin-top--8') || img.closest('figure')); if (box) { box.remove(); changed(); } },
+  removeImage: (name) => { const img = article.querySelector(`img[data-jw-media="${CSS.escape(name)}"]`); const fig = img && img.closest('figure'); const box = fig ? (fig.parentElement && fig.parentElement.tagName === 'DIV' && fig.parentElement !== article && fig.parentElement.children.length === 1 ? fig.parentElement : fig) : img; if (box) { box.remove(); changed(); } },
   focus: () => article.focus(),
+  insertImagePlaced: async (cls) => { const r = await host.pickImage(); if (r && r.fileName) insertImageObj(r, cls); }, insertFootnote: () => { restoreSelection(); doFootnote(); },
+  openLink: (t) => { restoreSelection(); host.openLink(t, { text: selectedText(), el: anchorAt(getSelection().anchorNode) }); },
+  insertChar, typoFr, wrapSelection, getBlockHtml, setBlockHtml, setInvisibles, setAutoNbsp, refreshInvisibles,
 };
 }
