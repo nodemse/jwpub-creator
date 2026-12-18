@@ -33,6 +33,7 @@
     <button data-tab="struct" title="Structure propre à ce type de publication" data-icon="layers"><span>Structure</span></button>
     <button data-tab="extracts" title="Extraits de publications" data-icon="quote"><span>Extraits</span></button>
     <button data-tab="catalog" title="Catalogue jw.org : publications, vidéos, audios" data-icon="globe"><span>Catalogue</span></button>
+    <button data-tab="translate" title="Traduire la publication dans une autre langue" data-icon="globe"><span>Traduire</span></button>
     <button data-tab="search" title="Rechercher dans la publication" data-icon="search"><span>Cherche</span></button>
   </nav>
   <aside id="side">
@@ -42,6 +43,7 @@
     <section data-tab="media" class="tabpane"></section>
     <section data-tab="struct" class="tabpane"></section>
     <section data-tab="extracts" class="tabpane"></section>
+    <section data-tab="translate" class="tabpane"></section>
     <section data-tab="search" class="tabpane"></section>
   </aside>
   <div id="sideResize" title="Glisser pour redimensionner"></div>
@@ -52,7 +54,20 @@
       <button id="findPrev" class="sm" title="Précédent">↑</button><button id="findNext" class="sm" title="Suivant">↓</button>
       <button id="replOne" class="sm">Remplacer</button><button id="replAll" class="sm">Tout</button><button id="findClose" class="sm" data-icon="close" data-size="14"></button>
     </div>
-    <div id="ed-scroll"><article id="ed-article" class="document jwac showRuby ml-F ms-ROMAN dir-ltr" contenteditable="true" spellcheck="true"></article></div>
+    <div id="tr-bar" hidden>
+      <span id="tr-info"></span><progress id="tr-prog" hidden></progress><span class="spacer"></span>
+      <button class="sm" data-a="doc" title="Traduire automatiquement le document ouvert">Traduire ce document</button>
+      <button class="sm" data-a="all" title="Traduire tous les documents pas encore traduits">Tout traduire</button>
+      <button class="sm" data-a="ok" title="Marquer le document comme relu / non relu">Relu ✓</button>
+      <button class="sm" data-a="restore" title="Remettre le texte source">Source</button>
+      <button class="sm" data-a="src" title="Afficher ou masquer la version d’origine">⇆</button>
+      <button class="sm" data-a="stop" title="Annuler la traduction en cours">■</button>
+      <button class="sm" data-a="set" title="Moteur de traduction">⚙</button>
+    </div>
+    <div id="ed-split">
+      <div id="src-scroll" hidden><div id="src-head">Version d’origine</div><article id="src-article" class="document jwac showRuby ml-F ms-ROMAN dir-ltr"></article><button id="src-btn" hidden title="Traduire ce bloc dans la version de droite">Traduire ce bloc →</button></div>
+      <div id="ed-scroll"><article id="ed-article" class="document jwac showRuby ml-F ms-ROMAN dir-ltr" contenteditable="true" spellcheck="true"></article></div>
+    </div>
     <div id="statusbar"><span id="crumb">—</span><span class="spacer"></span><span id="stats"></span></div>
   </main>
   <aside id="inspector">

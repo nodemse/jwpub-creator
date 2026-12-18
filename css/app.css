@@ -194,3 +194,18 @@ body.dock-open #ed-scroll, body.dock-open #ed-toolbar { margin-right: min(400px,
 .blk-row .bl { display: flex; flex-direction: column; min-width: 0; } .blk-row .bl small { color: var(--fg-2); font-size: 11px; font-family: ui-monospace, Menlo, Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .blk-cat { cursor: pointer; display: flex; justify-content: space-between; align-items: center; user-select: none; } .blk-cat small { color: var(--fg-2); font-weight: 400; }
 #ed-article .gen-field { cursor: pointer; } #ed-article .gen-field.ed-field-sel { outline: 2px solid var(--accent, #2f6fed); background: rgba(47,111,237,.08); }
+
+/* Mode traduction : la source à gauche, la traduction (éditeur) à droite */
+#ed-split { flex: 1; min-height: 0; display: flex; }
+#ed-split > #ed-scroll { flex: 1; min-width: 0; }
+#src-scroll { flex: 1; min-width: 0; overflow-y: auto; padding: 0 12px; border-right: 2px solid var(--line); position: relative; background: var(--bg-2); }
+#src-scroll[hidden] { display: none; }
+#src-head { position: sticky; top: 0; z-index: 2; background: var(--bg-2); font-size: 12px; color: var(--fg-2); padding: 8px 0 4px; letter-spacing: .04em; text-transform: uppercase; }
+#src-article { padding: 8px 14px 50vh; user-select: text; }
+#src-article .tr-cur { box-shadow: -4px 0 0 #4a6da7; background: rgba(74,109,167,.08); }
+#src-btn { position: absolute; z-index: 3; font-size: 12px; padding: 3px 8px; border-radius: 6px; border: 1px solid #4a6da7; background: #4a6da7; color: #fff; cursor: pointer; }
+#tr-bar { display: flex; align-items: center; gap: 6px; padding: 5px 10px; background: #eef3fb; border-bottom: 1px solid var(--line); font-size: 13px; flex-wrap: wrap; }
+body.cc-theme--dark #tr-bar { background: #1f2a3a; }
+#tr-bar[hidden] { display: none; } #tr-bar .spacer { flex: 1; } #tr-prog { width: 110px; height: 8px; }
+.trdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-left: 6px; background: #bbb; } .trdot.mt { background: #e6a117; } .trdot.ok { background: #3a9d5d; }
+@media (max-width: 760px) { #ed-split { flex-direction: column; } #src-scroll { border-right: 0; border-bottom: 2px solid var(--line); max-height: 40%; } }

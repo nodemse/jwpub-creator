@@ -58,7 +58,7 @@ async function pubsTab(root) {
       const files = res.flatMap((r) => r.files); st.files = files; const F = $('#c_files'); if (!F) return;
       const jw = files.filter((f) => f.format === 'JWPUB')[0];
       F.innerHTML = `<div class="vcard" style="border:0;padding:0">${res[0].image ? `<img src="${esc(res[0].image)}" alt="" style="height:70px;width:auto">` : ''}<div class="t">
-        <div class="btns">${jw ? `<button class="sm" data-a="dl" data-i="${files.indexOf(jw)}">⬇ .jwpub (${api.fmtSize(jw.size)})</button><button class="sm" data-a="open">Ouvrir un .jwpub téléchargé…</button>` : '<span class="hint">Pas de .jwpub pour cette publication/langue.</span>'}
+        <div class="btns">${jw ? `<button class="sm" data-a="dl" data-i="${files.indexOf(jw)}">⬇ .jwpub (${api.fmtSize(jw.size)})</button><button class="sm" data-a="open">Ouvrir un .jwpub téléchargé…</button><button class="sm" data-a="edit" title="Importer cette publication dans l’éditeur pour la modifier">✏ Modifier</button><button class="sm" data-a="trans" title="Importer puis traduire dans une autre langue">🌐 Traduire</button>` : '<span class="hint">Pas de .jwpub pour cette publication/langue.</span>'}
         ${files.filter((f) => f.format !== 'JWPUB').slice(0, 8).map((f) => `<button class="sm" data-a="dl" data-i="${files.indexOf(f)}">⬇ ${f.format}${f.title && f.title !== 'Standard' ? ' · ' + esc(f.title.slice(0, 22)) : ''} (${api.fmtSize(f.size)})</button>`).join('')}</div>
         <div class="hint" style="margin-top:6px">1. Téléchargez le .jwpub. 2. « Ouvrir un .jwpub téléchargé » le lit ici (rien n’est envoyé). 3. Sélectionnez un passage pour en faire un extrait, une citation ou un document.</div></div></div>
         <div id="c_lib"></div>`;
@@ -71,6 +71,7 @@ async function pubsTab(root) {
     if (b.dataset.a === 'dl') { const f = st.files[+b.dataset.i]; api.openDownload(f.url); toast('Téléchargement lancé dans le navigateur.'); }
     if (b.dataset.a === 'open') { const f = await pickFile('.jwpub'); if (f) st.next = { type: 'extract', file: f }; closeDlg(); }
     if (b.dataset.a === 'lib') { st.next = { type: 'extract', key: b.dataset.k }; closeDlg(); }
+    if (b.dataset.a === 'edit' || b.dataset.a === 'trans') { const jw = (st.files || []).find((f) => f.format === 'JWPUB'); if (!jw) return toast('Pas de .jwpub pour cette publication.', 4000, 'error'); st.next = { type: 'edit', url: jw.url, translate: b.dataset.a === 'trans', title: st.selPub?.title }; closeDlg(); }
   });
   await load(); if (st.selPub) detail();
 }
@@ -148,6 +149,7 @@ export async function openCatalog({ tab } = {}) {
     });
     await p;
     const n = st.next; if (!n) return;
+    if (n.type === 'edit') { await editFromCatalog(n); return; }
     try {
       toast('Lecture de la publication…', 0);
       const pub = n.file ? await openPubFile(n.file) : await loadStoredPub(n.key); toast('Publication ouverte.');
@@ -161,4 +163,34 @@ export async function openCatalog({ tab } = {}) {
       if (ok) return;
     } catch (e) { console.error(e); toast('Impossible de lire ce fichier : ' + e.message, 6000, 'error'); }
   }
+}
+
+/** Importe une publication du catalogue dans l'éditeur (modification ou traduction). Le serveur des .jwpub n'autorise pas la lecture
+ *  directe depuis une page web : on essaie, sinon on lance le téléchargement et on attend le fichier (sélection ou glisser-déposer). */
+async function editFromCatalog(n) {
+  let file = null;
+  try { const r = await fetch(n.url); if (r.ok) file = new File([await r.blob()], n.url.split('/').pop().split('?')[0] || 'pub.jwpub'); } catch { /* CORS : repli ci-dessous */ }
+  if (!file) {
+    api.openDownload(n.url);
+    const r = await dialog(`<h3>${esc(n.title || 'Publication')}</h3><p>Le navigateur ne peut pas lire ce fichier directement : le téléchargement du .jwpub vient de démarrer. Quand il est terminé, choisissez-le ici (ou déposez-le dans le cadre).</p>
+      <div id="e_drop" style="border:2px dashed var(--line);border-radius:10px;padding:26px;text-align:center;color:var(--fg-2)">Déposez le .jwpub ici</div>`,
+    [['cancel', 'Annuler'], ['pick', 'Choisir le fichier téléchargé…', true]], {
+      onOpen: (d) => {
+        const z = $('#e_drop', d);
+        z.addEventListener('dragover', (e) => { e.preventDefault(); z.style.borderColor = '#4a6da7'; });
+        z.addEventListener('dragleave', () => { z.style.borderColor = ''; });
+        z.addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) { file = f; d.querySelector('[data-id="cancel"]').click(); } });
+      },
+    });
+    if (!file && r === 'pick') file = await pickFile('.jwpub');
+  }
+  if (!file) return;
+  try {
+    toast('Importation…', 0);
+    const { importJwpub } = await import('./importer.js'); const { createProject } = await import('./project.js');
+    const r = await importJwpub(file, S.SQL, S.meps);
+    await createProject(r.meta, { docs: r.docs, menu: r.menu, extracts: r.extracts, media: r.media }); emit('meta');
+    toast(`« ${r.meta.title} » ouvert : ${r.docs.length} document(s).`);
+    if (n.translate) { const { openTranslateDialog } = await import('./translate.js'); await openTranslateDialog(); }
+  } catch (e) { console.error(e); toast('Importation impossible : ' + e.message, 6000, 'error'); }
 }

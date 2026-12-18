@@ -15,6 +15,7 @@ import { createProject, openProject, defaultMeta, flush, loadDoc, mediaUrl, addM
 import { initSidebar, showTab } from './sidebar.js';
 import { initInspector, showInspector, pickLanguage } from './inspector.js';
 import { openLink } from './links.js';
+import { initTranslate } from './translate.js';
 
 // ------------------------------------------------------------------------------------------------ icônes déclaratives
 $$('[data-icon]').forEach((e) => { e.insertAdjacentHTML('afterbegin', icon(e.dataset.icon, +e.dataset.size || 18)); });
@@ -188,7 +189,7 @@ document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.
 window.addEventListener('beforeunload', () => { try { flush(); store.putProject(S.project); } catch { /* fin de page */ } });
 
 // ------------------------------------------------------------------------------------------------ démarrage
-initSidebar(); initInspector();
+initSidebar(); initInspector(); initTranslate();
 (async function boot() {
   if (localStorage.getItem('jwc.dark') === '1') { document.body.classList.add('cc-theme--dark'); document.body.classList.remove('cc-theme--light'); $('#btnTheme').innerHTML = icon('sun'); }
   S.SQL = await initSqlJs({ locateFile: (f) => `vendor/${f}` });

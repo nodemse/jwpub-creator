@@ -23,7 +23,7 @@ export function renderDocs() {
   const ul = $('#docList', p);
   S.project.docs.forEach((d, i) => {
     const r = document.createElement('div'); r.className = 'row' + (i === S.index ? ' active' : '');
-    r.innerHTML = `<span class="n">${i + 1}</span><span class="t"><b>${esc(d.title || '(sans titre)')}</b><small>${esc(docClassLabel(d.kind))}${inMenu(d) ? '' : ' · hors menu'}</small></span>
+    r.innerHTML = `<span class="n">${i + 1}</span><span class="t"><b>${esc(d.title || '(sans titre)')}</b><small>${esc(docClassLabel(d.kind))}${inMenu(d) ? '' : ' · hors menu'}</small></span>${S.project.translation ? `<i class="trdot ${d.trState === 'ok' ? 'ok' : d.trState === 'mt' ? 'mt' : ''}" title="${d.trState === 'ok' ? 'relu' : d.trState === 'mt' ? 'traduit, à relire' : 'à traduire'}"></i>` : ''}
       <span class="acts"><button class="mini" data-a="up" title="Monter">${icon('up', 15)}</button><button class="mini" data-a="down" title="Descendre">${icon('down', 15)}</button><button class="mini" data-a="dup" title="Dupliquer">${icon('copy', 15)}</button><button class="mini" data-a="del" title="Supprimer">${icon('trash', 15)}</button></span>`;
     r.addEventListener('click', (e) => { const a = e.target.closest('button')?.dataset.a; a ? docAction(a, i) : (selectDoc(i), document.body.classList.remove('side-open')); });
     // glisser-déposer : réordonner les documents, ou déposer un document dans l'arbre du menu
