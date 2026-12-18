@@ -4,7 +4,7 @@ import { buildDictionaryFr, buildInterlinear, readJwpub } from './interlinear.js
 const $ = (s) => document.querySelector(s);
 const files = {};
 const BOOKS = ['Genèse', 'Exode', 'Lévitique', 'Nombres', 'Deutéronome', 'Josué', 'Juges', 'Ruth', '1 Samuel', '2 Samuel', '1 Rois', '2 Rois', '1 Chroniques', '2 Chroniques', 'Esdras', 'Néhémie', 'Esther', 'Job', 'Psaumes', 'Proverbes', 'Ecclésiaste', 'Chant de Salomon', 'Isaïe', 'Jérémie', 'Lamentations', 'Ézékiel', 'Daniel', 'Osée', 'Joël', 'Amos', 'Abdias', 'Jonas', 'Michée', 'Nahum', 'Habacuc', 'Sophonie', 'Aggée', 'Zacharie', 'Malachie', 'Matthieu', 'Marc', 'Luc', 'Jean', 'Actes', 'Romains', '1 Corinthiens', '2 Corinthiens', 'Galates', 'Éphésiens', 'Philippiens', 'Colossiens', '1 Thessaloniciens', '2 Thessaloniciens', '1 Timothée', '2 Timothée', 'Tite', 'Philémon', 'Hébreux', 'Jacques', '1 Pierre', '2 Pierre', '1 Jean', '2 Jean', '3 Jean', 'Jude', 'Révélation'];
-let SQL, tr = {}, align = {};
+let SQL, tr = {}, notes = {}, align = {};
 
 const log = (s, cls) => { const l = $('#log'); l.hidden = false; const d = document.createElement('div'); if (cls) d.className = cls; d.textContent = s; l.append(d); l.scrollTop = l.scrollHeight; };
 const wait = () => new Promise((r) => setTimeout(r, 0));
@@ -12,9 +12,10 @@ const wait = () => new Promise((r) => setTimeout(r, 0));
 async function loadTranslations() {
   const idx = await (await fetch('i18n/fr/index.json')).json();
   tr = await (await fetch('i18n/fr/strong.json')).json();
+  notes = await (await fetch('i18n/fr/notes.json')).json();
   for (const b of idx.align) align[b] = await (await fetch(`i18n/fr/align_${b}.json`)).json();
   const nEntries = Object.keys(tr).length;
-  $('#covNote').textContent = `${nEntries} entrées de Strong traduites sur 14 197. Versets avec interlinéaire français :`;
+  $('#covNote').textContent = `${nEntries} entrées de Strong traduites sur 14 197. Versets avec les numéros de Strong posés sur le texte :`;
   const rows = Object.entries(align).map(([b, g]) => {
     const n = Object.keys(g).length;
     return `<tr><td>${BOOKS[b - 1]}</td><td>${n} versets</td></tr>`;
@@ -47,7 +48,7 @@ $('#go').addEventListener('click', async () => {
   try {
     SQL = SQL || await initSqlJs({ locateFile: (n) => `vendor/${n}` });
     log('Dictionnaire de Strong…'); await wait();
-    const dict = await buildDictionaryFr(SQL, files.str, tr, { onProgress: () => {} });
+    const dict = await buildDictionaryFr(SQL, files.str, tr, { onProgress: () => {}, notes });
     log(`Str_F : ${dict.stats.translated} entrées en français sur ${dict.stats.entries}.`);
     log('Lecture de la Bible d’étude et de l’interlinéaire…'); await wait();
     const nwt = await readJwpub(SQL, files.nwt), kjs = await readJwpub(SQL, files.kjs);

@@ -105,10 +105,14 @@ export function splitEntry(p) {
 }
 
 /** Remplace les jetons [[H123]] de la traduction par les liens d’origine (« it »). */
-export function expandTail(fr, origTail) {
+export function expandTail(fr, origTail, loc) {
   const anchors = new Map();
   for (const m of origTail.matchAll(IT)) anchors.set(m[1], m[0]);
-  const html = fr.replace(/\[\[([HG]\d+)\]\]/g, (_, n) => anchors.get(n) || n);
+  const mk = (n) => {
+    const e = loc && loc.get(n); if (!e) return n;
+    return `<a class="it" href="jwpub://p/E:${e.meps}/${e.pid}-${e.pid}"><strong>${esc(e.tr)}</strong> <span class="du-fontSize--baseMinus1">[${n}]</span></a>`;
+  };
+  const html = fr.replace(/\[\[([HG]\d+)\]\]/g, (_, n) => anchors.get(n) || mk(n));
   return frTypo(html);
 }
 
@@ -127,12 +131,22 @@ const COVER_FR = {
 };
 
 /** Construit Str_F à partir de Str_E (lu avec readJwpub) et du dictionnaire de traductions { H1: "…" }. */
-export async function buildDictionaryFr(SQL, srcBytes, tr, { onProgress = () => {} } = {}) {
+export async function buildDictionaryFr(SQL, srcBytes, tr, { onProgress = () => {}, notes = {} } = {}) {
   const src = await readJwpub(SQL, srcBytes);
   const db = src.db, p0 = src.manifest.publication;
   const kNew = await derivePubKey(LANG_F, p0.symbol, p0.year, 0);
   const stats = { entries: 0, translated: 0, missing: [] };
   const index = {}; // H123 -> { meps, pid, html }
+  // emplacement de chaque entrée (pour les renvois ajoutés dans les notes explicatives)
+  const loc = new Map();
+  for (const [mid, blob] of qa(db, 'SELECT MepsDocumentId, Content FROM Document WHERE Content IS NOT NULL')) {
+    const h = await decryptContent(blob, src.key);
+    for (const m of h.matchAll(/<p id="p\d+"[\s\S]*?<\/p>/g)) {
+      const num = entryNum(m[0]); if (!num) continue;
+      const hm = m[0].match(/<span style="color: #66a333;">[^<]*<\/span>\s*([^<]*)<\/strong>/);
+      loc.set(num, { meps: mid, pid: +(m[0].match(/data-pid="(\d+)"/) || [])[1], tr: hm ? hm[1].trim() : '' });
+    }
+  }
 
   const docs = q(db, 'SELECT DocumentId, MepsDocumentId, Title FROM Document WHERE Content IS NOT NULL');
   const mepsOf = new Map(docs.map((d) => [d.DocumentId, d.MepsDocumentId]));
@@ -150,7 +164,7 @@ export async function buildDictionaryFr(SQL, srcBytes, tr, { onProgress = () => 
       stats.entries++;
       const num = entryNum(p);
       let out;
-      if (tr[num]) { out = e.head + ' ' + expandTail(tr[num], e.tail) + e.close; stats.translated++; }
+      if (tr[num]) { out = e.head + ' ' + expandTail(tr[num] + (notes[num] || ''), e.tail, loc) + e.close; stats.translated++; }
       else { out = p; stats.missing.push(num); }
       out = toF(out);
       const pid = +(p.match(/data-pid="(\d+)"/) || [])[1];
@@ -237,6 +251,16 @@ function spanEnd(html, start) {
   return -1;
 }
 
+/** « 17|0-1:4853 3-5:1697,1698 » -> { n: 17 mots, items: [{ a, b, nums }] } : positions de mots, jamais de texte biblique. */
+export function parseSpec(str) {
+  const [n, rest] = str.split('|');
+  const items = (rest || '').split(' ').filter(Boolean).map((t) => {
+    const [r, nums] = t.split(':'); const [a, b] = r.split('-').map(Number);
+    return { a, b, nums: nums.split(',') };
+  });
+  return { n: +n, items };
+}
+
 // Balises qui ne font pas partie du texte du verset : numéro de verset, appels de note, renvois marginaux…
 const MARKER = /\b(data-vlid|data-fnid|data-mid|data-rel-[a-z]+|data-rel)\b|class="(?:tt|cl|vl|fn|m|tt [a-z]+)\b/;
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' };
@@ -251,24 +275,12 @@ const decodeUnit = (u) => {
 // « pub-<symbole> », donc pour nwtstyi les numéros seraient cachés. Un style en ligne l’emporte sur cette règle.
 const RT_SHOW = ' style="display:ruby-text;font-size:.83em;padding:0 4px;"';
 
-/** Découpe « [mot]{1234,5} texte… » en morceaux { text, nums|null }. */
-export function parseAlign(str) {
-  const out = []; let last = 0;
-  for (const m of str.matchAll(/\[([^\]]+)\]\{([\d,]+)\}/g)) {
-    if (m.index > last) out.push({ text: str.slice(last, m.index), nums: null });
-    out.push({ text: m[1], nums: m[2].split(',') });
-    last = m.index + m[0].length;
-  }
-  if (last < str.length) out.push({ text: str.slice(last), nums: null });
-  return out;
-}
-
 /**
  * Pose les numéros de Strong SUR les mots du texte existant : le HTML de la Bible d’origine n’est pas modifié,
  * seuls les passages alignés sont enveloppés dans <ruby>mots  <rt><small><a class="xt" …>1234</a> </small></rt></ruby>
  * (même balisage que l’interlinéaire officiel).
  *  html       : contenu d’un chapitre (ou d’un verset de la table BibleVerse)
- *  pieces     : Map numéro de verset -> parseAlign(...)
+ *  pieces     : Map numéro de verset -> { n, items:[{ a, b, nums[] }] } (mots a..b-1 du verset, séparés par des espaces)
  *  linkFor    : (numéro, texte) -> HTML des <a> du <rt>
  *  rtSmall    : true pour le chapitre (<rt><small>…), false pour BibleVerse (<rt>…)
  * Renvoie { html, done:Set<verset>, issues[] }.
@@ -276,7 +288,7 @@ export function parseAlign(str) {
 export function annotateVerses(html, pieces, linkFor, { rtSmall = true } = {}) {
   const toks = html.match(/<[^>]*>|[^<]+/g) || [];
   // 1) texte de chaque verset : unités (un caractère ou une entité) des nœuds de texte hors marqueurs
-  const stack = []; let skip = 0; const verses = new Map(); let cur = null; const issues = [];
+  const stack = []; let skip = 0; const verses = new Map(); let cur = null; const issues = []; let frag = 0;
   toks.forEach((t, ti) => {
     if (t[0] === '<') {
       const name = (t.match(/^<\/?([a-zA-Z0-9]+)/) || [])[1]; if (!name) return;
@@ -287,7 +299,7 @@ export function annotateVerses(html, pieces, linkFor, { rtSmall = true } = {}) {
         const isVerse = !!idm && /class="v"/.test(t);
         const isMarker = !isVerse && MARKER.test(t);
         stack.push({ verse: isVerse, marker: isMarker || skip > 0 });
-        if (isVerse) cur = +idm[3];
+        if (isVerse) { cur = +idm[3]; frag++; }
         if (isMarker || skip > 0) skip++;
       } else {
         const top = stack.pop(); if (!top) return;
@@ -298,7 +310,7 @@ export function annotateVerses(html, pieces, linkFor, { rtSmall = true } = {}) {
     }
     if (cur == null || skip > 0) return;
     if (!verses.has(cur)) verses.set(cur, []);
-    verses.get(cur).push({ ti, units: t.match(/&#?\w+;|[\s\S]/g) });
+    verses.get(cur).push({ ti, frag, units: t.match(/&#?\w+;|[\s\S]/g) });
   });
   // 2) aligner les morceaux sur ces unités
   const edits = new Map(); // ti -> [{a,b,html}]
@@ -307,23 +319,26 @@ export function annotateVerses(html, pieces, linkFor, { rtSmall = true } = {}) {
     const nodes = verses.get(v); if (!nodes) { issues.push(`verset ${v} : texte introuvable`); continue; }
     const units = []; // { ch, ti, k }
     nodes.forEach((n, ni) => {
-      if (ni > 0) units.push({ ch: ' ', ti: -1, k: -1 });
+      if (ni > 0 && nodes[ni - 1].frag !== n.frag) units.push({ ch: ' ', ti: -1, k: -1 }); // fragments de verset (paragraphes différents)
       n.units.forEach((u, k) => units.push({ ch: decodeUnit(u), ti: n.ti, k }));
     });
-    let i = 0, ok = true; const found = [];
-    for (const pc of pcs) {
-      let first = -1, lastEnd = -1;
-      for (const c of pc.text) {
-        if (/\s/.test(c)) { while (i < units.length && /\s/.test(units[i].ch)) i++; continue; }
-        while (i < units.length && /\s/.test(units[i].ch)) i++;
-        if (i >= units.length || units[i].ch !== c) { ok = false; break; }
-        if (first < 0) first = i; i++; lastEnd = i;
-      }
-      if (!ok) break;
-      if (pc.nums && first >= 0) found.push({ pc, first, end: lastEnd });
+    // mots du verset (séparés par des espaces, comme dans la table des positions)
+    const words = []; let ws = -1;
+    units.forEach((u, k) => {
+      if (/\s/.test(u.ch)) { if (ws >= 0) { words.push([ws, k]); ws = -1; } } else if (ws < 0) ws = k;
+    });
+    if (ws >= 0) words.push([ws, units.length]);
+    if (words.length !== pcs.n || pcs.items.some((it) => it.a < 0 || it.b > words.length || it.a >= it.b)) {
+      issues.push(`verset ${v} : ${words.length} mots dans le texte, ${pcs.n} attendus — verset ignoré`); continue;
     }
-    while (ok && i < units.length && /\s/.test(units[i].ch)) i++;
-    if (!ok || i !== units.length) { issues.push(`verset ${v} : le texte aligné ne correspond pas au texte du chapitre`); continue; }
+    const isW = (u) => /[\p{L}\p{N}]/u.test(u.ch);
+    const found = pcs.items.map((it) => {
+      let first = words[it.a][0], end = words[it.b - 1][1];
+      // la ponctuation d’attaque et de fin reste hors du <ruby>
+      while (first < end - 1 && !isW(units[first])) first++;
+      while (end - 1 > first && !isW(units[end - 1])) end--;
+      return { pc: { nums: it.nums, text: units.slice(first, end).map((u) => u.ch).join('') }, first, end };
+    });
     done.add(v);
     for (const f of found) {
       // le morceau peut chevaucher un marqueur : le <ruby> est posé sur le plus long fragment contigu
@@ -336,7 +351,7 @@ export function annotateVerses(html, pieces, linkFor, { rtSmall = true } = {}) {
       if (!parts.length) continue;
       parts.sort((x, y) => (y.b - y.a) - (x.b - x.a));
       const best = parts[0];
-      const text = pcs && f.pc.text;
+      const text = f.pc.text;
       (edits.get(best.ti) || edits.set(best.ti, []).get(best.ti)).push({ a: best.a, b: best.b, nums: f.pc.nums, text });
     }
   }
@@ -371,7 +386,7 @@ const NEW_TITLE = 'La Bible. Traduction du monde nouveau (édition d’étude et
 /**
  * Construit nwtstyi_F.jwpub.
  *  nwt, kjs : publications lues avec readJwpub ; dict : résultat de buildDictionaryFr ;
- *  align : { "39": { "1:1": "[Déclaration]{4853} : Voici…" } } (mots du texte TMN, avec leurs numéros de Strong).
+ *  align : { "39": { "1:1": "17|0-1:4853 3-5:1697" } } (positions de mots du verset + numéros de Strong ; aucun texte biblique)
  */
 export async function buildInterlinear(SQL, nwt, kjs, dict, align, { onProgress = () => {}, symbol = 'nwtstyi' } = {}) {
   const db = nwt.db, p0 = nwt.manifest.publication;
@@ -425,8 +440,8 @@ export async function buildInterlinear(SQL, nwt, kjs, dict, align, { onProgress 
     const pieces = new Map();
     for (const key of keys) {
       const v = +key.split(':')[1];
-      const pcs = parseAlign(al[key]);
-      const mine = pcs.flatMap((p) => p.nums || []).sort().join(',');
+      const pcs = parseSpec(al[key]);
+      const mine = pcs.items.flatMap((p) => p.nums).sort().join(',');
       const segs = kjv.get(`${ch.b}:${ch.c}:${v}`);
       if (!segs) { issues.push(`${ch.b}:${key} absent de l’interlinéaire KJV`); continue; }
       const ref2 = segs.flatMap((x) => x.nums).sort().join(',');
@@ -435,7 +450,7 @@ export async function buildInterlinear(SQL, nwt, kjs, dict, align, { onProgress 
     }
     // extraits de dictionnaire nécessaires à ce chapitre
     const idOf = new Map();
-    for (const pcs of pieces.values()) for (const p of pcs) for (const n of p.nums || []) if (!idOf.has(n)) idOf.set(n, await extractFor(pref + n));
+    for (const pcs of pieces.values()) for (const p of pcs.items) for (const n of p.nums) if (!idOf.has(n)) idOf.set(n, await extractFor(pref + n));
     const linkFor = (nums, text) => nums.map((n) => {
       const code = pref + n; const id = idOf.get(n); const e = dict.index[code];
       const hot = n === '3068' || n === '3069' || /Jéhovah/.test(text) ? ' style="color:#f1a100;"' : '';

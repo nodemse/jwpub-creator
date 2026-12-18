@@ -15,13 +15,14 @@ const [nwtPath, kjsPath, strPath, outDir] = process.argv.slice(2);
 if (!outDir) { console.error('Usage : node tools/build_interlinear.mjs nwtsty_F.jwpub KJS.jwpub Str_E.jwpub sortie/'); process.exit(1); }
 fs.mkdirSync(outDir, { recursive: true });
 const tr = JSON.parse(fs.readFileSync(path.join(root, 'i18n/fr/strong.json'), 'utf8'));
+const notes = JSON.parse(fs.readFileSync(path.join(root, 'i18n/fr/notes.json'), 'utf8'));
 const align = {};
 for (const f of fs.readdirSync(path.join(root, 'i18n/fr'))) {
   const m = f.match(/^align_(\d+)\.json$/); if (m) align[m[1]] = JSON.parse(fs.readFileSync(path.join(root, 'i18n/fr', f), 'utf8'));
 }
 const log = (s) => console.log(s);
 log('Dictionnaire…');
-const dict = await buildDictionaryFr(SQL, fs.readFileSync(strPath), tr, { onProgress: () => {} });
+const dict = await buildDictionaryFr(SQL, fs.readFileSync(strPath), tr, { onProgress: () => {}, notes });
 fs.writeFileSync(path.join(outDir, dict.fileName), dict.jwpub);
 log(`  ${dict.fileName} : ${dict.stats.translated}/${dict.stats.entries} entrées traduites`);
 log('Bible interlinéaire…');
