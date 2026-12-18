@@ -254,12 +254,15 @@ export async function buildDictionaryFr(SQL, srcBytes, tr, { onProgress = () => 
   for (const [en, fr] of Object.entries(DICT_FR).filter(([en]) => en.length <= 8)) db.run('UPDATE PublicationViewItem SET Title=? WHERE Title=?', [fr, en]);
   db.run('UPDATE Document SET MepsLanguageIndex=?', [LANG_F]);
   db.run('UPDATE Publication SET MepsLanguageIndex=?', [LANG_F]);
+  // catégorie « Index » (et non « Manuel / directives »)
+  db.run("UPDATE Publication SET PublicationType='Index', PublicationCategorySymbol='dx'");
   db.run("UPDATE Publication SET Title=?, ShortTitle=?, DisplayTitle=?, ReferenceTitle=?, UndatedReferenceTitle=?", [DICT_FR["Strong's Hebrew and Greek Dictionaries"], DICT_FR["Strong's Hebrew and Greek Dictionaries"], DICT_FR["Strong's Hebrew and Greek Dictionaries"] + '  (Str)', DICT_FR["Strong's Hebrew and Greek Dictionaries"], DICT_FR["Strong's Hebrew and Greek Dictionaries"]]);
   // recherche plein texte : index anglais devenu faux → vidé
   for (const t of ['Word', 'SearchIndexDocument', 'SearchTextRangeDocument', 'TextUnit']) db.run(`DELETE FROM ${t}`);
 
   const fr = DICT_FR["Strong's Hebrew and Greek Dictionaries"];
   const out = await writeJwpub(src, 'Str_F.jwpub', (p) => {
+    p.publicationType = 'Index'; p.categories = ['dx'];
     p.language = LANG_F; p.title = p.shortTitle = p.referenceTitle = p.undatedReferenceTitle = p.titleRich = p.referenceTitleRich = p.undatedReferenceTitleRich = fr;
     p.displayTitle = p.displayTitleRich = fr + '  (Str)';
   });
@@ -450,7 +453,7 @@ export async function buildInterlinear(SQL, nwt, kjs, dict, align, { onProgress 
   const refId = (qa(db, 'SELECT max(RefPublicationId) FROM RefPublication')[0][0] || 0) + 1;
   const dictTitle = DICT_FR["Strong's Hebrew and Greek Dictionaries"];
   const ref = q(db, 'SELECT * FROM RefPublication WHERE RefPublicationId=1')[0];
-  Object.assign(ref, { RefPublicationId: refId, Title: dictTitle, ShortTitle: dictTitle, DisplayTitle: dictTitle, ReferenceTitle: dictTitle, UndatedReferenceTitle: dictTitle, Symbol: 'Str', UndatedSymbol: 'Str', UniqueSymbol: 'Str', EnglishSymbol: 'Str', UniqueEnglishSymbol: 'Str', RootSymbol: 'Str', RootYear: 1890, Year: 1890, MepsLanguageIndex: LANG_F, RootMepsLanguageIndex: 0, Type: 1 });
+  Object.assign(ref, { RefPublicationId: refId, Title: dictTitle, ShortTitle: dictTitle, DisplayTitle: dictTitle, ReferenceTitle: dictTitle, UndatedReferenceTitle: dictTitle, Symbol: 'Str', UndatedSymbol: 'Str', UniqueSymbol: 'Str', EnglishSymbol: 'Str', UniqueEnglishSymbol: 'Str', RootSymbol: 'Str', RootYear: 1890, Year: 1890, MepsLanguageIndex: LANG_F, RootMepsLanguageIndex: 0, Type: 1, PublicationType: 'Index', PublicationCategorySymbol: 'dx' });
   for (const k of Object.keys(ref)) if (/Rich$/.test(k)) ref[k] = null;
   const have = new Set(qa(db, 'PRAGMA table_info(RefPublication)').map((r) => r[1]));
   const cols = Object.keys(ref).filter((k) => have.has(k));
