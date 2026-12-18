@@ -57,7 +57,7 @@ async function claudeBatch(texts, from, to, set, fromName, toName) {
 }
 
 // ------------------------------------------------------------------------------------------------ jetons de balisage
-const ATOMIC = (el) => /^(BR|IMG|SVG|HR|INPUT|TEXTAREA)$/i.test(el.tagName) || el.matches('a.b, a[href^="jwpub://p/"], span.parNum, span.fn, .gen-field, span.pageNum') || !el.textContent.trim();
+const ATOMIC = (el) => /^(BR|IMG|SVG|HR|INPUT|TEXTAREA)$/i.test(el.tagName) || el.matches('a.b, a.xt, a[href^="jwpub://p/"], span.parNum, span.fn, .gen-field, span.pageNum') || !el.textContent.trim();
 const LEAF = 'p,h1,h2,h3,h4,h5,h6,figcaption,td,th,dt,dd,li,caption';
 /** Blocs de texte « feuilles » d'un fragment : ceux qui ne contiennent pas d'autre bloc de texte. */
 export function leafBlocks(root) {
@@ -146,7 +146,8 @@ function relabel(el, ctx) {
 export function makeCtx(fromId, toId) {
   const from = L(fromId), to = L(toId);
   let srcParser; try { srcParser = parserForLanguage(S.meps, fromId, S.project?.meta.bibleVersion || 'NWTR'); } catch { srcParser = new BibleRefParser(); }
-  return { from, to, srcParser, set: settings() };
+  const xt = new Map(); for (const x of S.project?.extracts || []) if (x.srcLocation && x.srcLocation !== x.location) xt.set(x.id, { old: x.srcLocation, nw: x.location });
+  return { from, to, srcParser, set: settings(), xt };
 }
 /** Traduit un tableau de chaînes à jetons avec le moteur choisi. */
 async function engineTranslate(list, ctx, signal) {
@@ -192,12 +193,17 @@ export async function translateBlocks(blocks, ctx, { signal, onProgress } = {}) 
   ctx.fallbacks = (ctx.fallbacks || 0) + fallbacks;
   return items.length;
 }
+/** Libellé des liens d'extraits : la nouvelle référence (ex. « sjj cant. 36 » → « sjj song 36 ») quand il reprenait l'ancienne. */
+function xtLabels(root, ctx) {
+  root.querySelectorAll('a[data-jw-xt]').forEach((a) => { const m = ctx.xt?.get(a.getAttribute('data-jw-xt')); if (m && norm(a.textContent) === norm(m.old)) a.textContent = m.nw; });
+}
 /** Traduit un document HTML complet (chaîne → chaîne). Les liens bibliques et de publications sont réécrits partout. */
 export async function translateHtml(html, ctx, opts = {}) {
   const root = new DOMParser().parseFromString(`<div id="r">${html}</div>`, 'text/html').getElementById('r');
   ctx.root = root;
   const n = await translateBlocks(leafBlocks(root), ctx, opts);
   root.querySelectorAll('a.b, a[href^="jwpub://p/"]').forEach((a) => relabel(a, ctx));
+  xtLabels(root, ctx);
   return { html: root.innerHTML, count: n };
 }
 /** Traduit de courtes chaînes (titres, menu). */
@@ -231,6 +237,7 @@ export async function createTranslation(toId, { translateTitles = true } = {}) {
   const proj = await createProject(meta, { docs, menu, extracts, media });
   proj.translation = tr; changed('project'); emit('project'); emit('doc');
   toast('Traduction créée : ouvrez un document puis « Traduire ce document ».', 5000);
+  if ((proj.extracts || []).length) { const { referencesDialog } = await import('./refs.js'); await referencesDialog(); }
   return proj;
 }
 
@@ -371,8 +378,9 @@ export function renderPane() {
   const rows = S.project.docs.map((d, i) => `<div class="row ${i === S.index ? 'active' : ''}" data-i="${i}"><span class="n">${i + 1}</span><span class="t"><b>${esc(d.title || '(sans titre)')}</b><small>${d.trState === 'ok' ? 'relu' : d.trState === 'mt' ? 'traduit — à relire' : 'à traduire'}</small></span><i class="trdot ${d.trState === 'ok' ? 'ok' : d.trState === 'mt' ? 'mt' : ''}"></i></div>`).join('');
   const n = S.project.docs.filter((d) => d.trState === 'ok').length;
   p.innerHTML = `<div class="pane-head"><h3>Traduction <small style="color:var(--fg-2);font-weight:400">${n}/${S.project.docs.length} relus</small></h3></div>
-    <div class="pane-body"><div style="padding:8px 10px"><button class="btn primary" id="trAll">Tout traduire</button> <button class="btn" id="trSet">Moteur…</button></div>${rows}</div>`;
+    <div class="pane-body"><div style="padding:8px 10px"><button class="btn primary" id="trAll">Tout traduire</button> <button class="btn" id="trRef">Références…</button> <button class="btn" id="trSet">Moteur…</button></div>${rows}</div>`;
   $('#trAll', p).addEventListener('click', translateAll); $('#trSet', p).addEventListener('click', settingsDialog);
+  $('#trRef', p).addEventListener('click', async () => (await import('./refs.js')).referencesDialog());
   $$('.row', p).forEach((r) => r.addEventListener('click', async () => { const { selectDoc } = await import('./project.js'); selectDoc(+r.dataset.i); }));
 }
 
@@ -420,7 +428,7 @@ export function initTranslate() {
   const b = $('#tr-bar'); if (!b) return;
   b.addEventListener('click', (e) => {
     const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
-    if (a === 'doc') translateCurrent(); else if (a === 'all') translateAll(); else if (a === 'ok') markReviewed(); else if (a === 'restore') restoreSource();
+    if (a === 'doc') translateCurrent(); else if (a === 'all') translateAll(); else if (a === 'refs') import('./refs.js').then((m) => m.referencesDialog()); else if (a === 'ok') markReviewed(); else if (a === 'restore') restoreSource();
     else if (a === 'set') settingsDialog(); else if (a === 'stop') abort?.abort(); else if (a === 'src') { b.dataset.hideSrc = b.dataset.hideSrc === '1' ? '0' : '1'; bar(); }
   });
   const sc = $('#src-scroll'); const btn = $('#src-btn'); let hov = -1;
