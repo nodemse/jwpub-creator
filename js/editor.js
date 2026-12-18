@@ -212,18 +212,62 @@ function refreshInvisibles() {
 }
 function setInvisibles(on) { showInv = !!on; localStorage.setItem('jwc.inv', on ? '1' : '0'); refreshInvisibles(); btnRefs.inv && btnRefs.inv.classList.toggle('on', showInv); }
 function setAutoNbsp(on) { autoNbsp = !!on; localStorage.setItem('jwc.autoNbsp', on ? '1' : '0'); }
-/** Typographie française : espace insécable avant : ; ? ! » % et après «, après § et n°, et césure possible après un trait d'union entre deux mots. */
-function typoFr() {
-  let n = 0; const rules = [
-    [/ (?=[:;?!»%])/g, NBSP], [/(«) /g, '$1' + NBSP], [/([§°]) (?=\d)/g, '$1' + NBSP], [/(\p{L})-(?=\p{L})/gu, '$1-\u200b'],
-  ];
-  const walk = (node) => {
-    for (const c of [...node.childNodes]) {
-      if (c.nodeType === 3) { let t = c.data; for (const [re, by] of rules) t = t.replace(re, (...m) => { n++; return typeof by === 'string' ? by.replace('$1', m[1] ?? '') : by; }); if (t !== c.data) c.data = t; }
-      else if (c.nodeType === 1 && !c.matches('.parNum, .fn-symbol, textarea, script, style, .pageNum')) walk(c);
-    }
-  };
-  walk(article); if (n) { normalize(); changed(); } return n;
+/* Règles de typographie française relevées dans les Tours de Garde et cahiers officiels (zéro exception sur « ? : ; ! » » et « « »).
+   Chaque règle trouve UN caractère : une espace à rendre insécable (kind 'nb') ou un trait d'union à faire suivre d'une césure possible (kind 'zw'). */
+const UNITS = ['min', 'h', 'ans?', 'années?', 'jours?', 'mois', 'semaines?', 'heures?', 'minutes?', 'secondes?', 'fois', 'siècles?', 'millions?', 'milliards?', 'mille', 'personnes?', 'pages?', 'versets?', 'paragraphes?', 'langues', 'pays', 'frères', 'sœurs', 'proclamateurs', 'enfants', 'kilomètres?', 'km', 'kg', 'cm', 'mm', 'm', '€', '\\$', 'dollars?', 'euros?', 'janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+const LABELS = ['cantiques?', 'leçons?', 'chapitres?', 'pages?', 'paragraphes?', 'articles?', 'versets?', 'questions?', 'étapes?', 'figures?', 'illustrations?'];
+const BIBLE_NUM = ['Samuel', 'Sam\\.', 'Rois', 'Chroniques', 'Chron\\.', 'Corinthiens', 'Cor\\.', 'Thessaloniciens', 'Thess\\.', 'Timothée', 'Tim\\.', 'Pierre', 'Pi\\.', 'Jean', 'Jn'];
+const PRONOUNS = ['t', 'nous', 'ils?', 'elles?', 'tu', 'ce', 'toi', 'moi', 'lui', 'on', 'je', 'leur', 'les?', 'la', 'en', 'y', 'eux', 'vous', 'même', 'mêmes', 'là'];
+const rx = (src, f = 'gu') => new RegExp(src, f);
+const TYPO_RULES = [
+  { kind: 'nb', name: 'avant ? ! : ; »', re: rx(' (?=[:;?!»%])') },
+  { kind: 'nb', name: 'après «', re: rx('(?<=«) ') },
+  { kind: 'nb', name: '§ et n°', re: rx('(?<=[§°]) (?=\\d)') },
+  { kind: 'nb', name: 'n° 42', re: rx('(?<=(?<!\\p{L})n[o°]) (?=\\d)') },
+  { kind: 'nb', name: 'nombre + unité (20 jours, 10 min, 5 octobre)', re: rx(`(?<=\\d) (?=(?:${UNITS.join('|')})(?![\\p{L}\\d’'-]))`, 'giu') },
+  { kind: 'nb', name: 'heure (10 h 30)', re: rx('(?<=\\d h) (?=\\d)', 'gu') },
+  { kind: 'nb', name: 'cantique 12, paragraphe 3…', re: rx(`(?<=(?<!\\p{L})(?:${LABELS.join('|')})) (?=\\d)`, 'giu') },
+  { kind: 'nb', name: '1 Corinthiens, 2 Timothée…', re: rx(`(?<=(?<![\\p{L}\\d.])[123]) (?=(?:${BIBLE_NUM.join('|')})(?!\\p{L}))`, 'gu') },
+  { kind: 'nb', name: 'a) b) c)', re: rx('(?<=(?<![\\p{L}\\d])[a-d]\\)) (?=\\S)') },
+  { kind: 'nb', name: 'milliers (41 084)', re: rx('(?<=(?<![\\d.,])\\d{1,3}) (?=\\d{3}(?!\\d))') },
+  { kind: 'zw', name: 'césure après -t-il, -nous, -là…', re: rx(`(?<=[\\p{L}’'])(?<!Réveillez|Rendez)-(?=(?:${PRONOUNS.join('|')})(?![\\p{L}\\d]))`, 'giu') },
+];
+const TYPO_BLOCK = 'p, h1, h2, h3, h4, h5, h6, li, figcaption, td, th, div';
+/** Calcule les corrections d'un bloc de texte : les nœuds texte du bloc sont mis bout à bout, pour que « <strong>10</strong> min » soit vu comme « 10 min ». */
+function typoEdits(nodes) {
+  let str = ''; const starts = []; for (const n of nodes) { starts.push(str.length); str += n.data; }
+  const at = (i) => { let k = starts.length - 1; while (k > 0 && starts[k] > i) k--; return k; };
+  const out = [];
+  for (const r of TYPO_RULES) { r.re.lastIndex = 0; for (const m of str.matchAll(r.re)) { const k = at(m.index); out.push({ kind: r.kind, name: r.name, g: m.index, node: nodes[k], off: m.index - starts[k] }); } }
+  return { edits: out, str, starts, nodes };
+}
+function typoNodesOf(block) {
+  const w = document.createTreeWalker(block, NodeFilter.SHOW_TEXT); const list = []; let n;
+  while ((n = w.nextNode())) if (!n.parentElement.closest('textarea, script, style, .fn-symbol, [contenteditable="false"]')) list.push(n);
+  return list;
+}
+/** Applique des corrections (de la fin vers le début) en gardant le curseur à sa place. */
+function applyTypoEdits(edits) {
+  const s = getSelection(); const cn = s.isCollapsed && s.anchorNode && s.anchorNode.nodeType === 3 ? s.anchorNode : null; let co = cn ? s.anchorOffset : 0; let n = 0, nb = 0, zw = 0;
+  for (const e of [...edits].sort((a, b) => b.g - a.g)) {
+    if (!e.node.isConnected) continue;
+    if (e.kind === 'nb') { if (e.node.data[e.off] !== ' ') continue; e.node.replaceData(e.off, 1, NBSP); nb++; }
+    else { if (e.node.data[e.off + 1] === '\u200b') continue; e.node.insertData(e.off + 1, '\u200b'); zw++; if (e.node === cn && e.off + 1 < co) co++; }
+    n++;
+  }
+  if (cn && cn.isConnected) s.collapse(cn, Math.min(co, cn.length));
+  return { n, nb, zw };
+}
+/** Typographie française de tout le document (scope 'doc') ou du bloc sous le curseur (scope 'block'). */
+function typoFr(scope = 'doc') {
+  let roots; if (scope === 'block') { const b = currentBlock(); roots = [b ? (b.closest(TYPO_BLOCK) || b) : article]; } else roots = [article];
+  const all = [];
+  for (const root of roots) {
+    const groups = new Map();
+    for (const t of typoNodesOf(root)) { const b = t.parentElement.closest(TYPO_BLOCK) || article; if (!groups.has(b)) groups.set(b, []); groups.get(b).push(t); }
+    for (const nodes of groups.values()) all.push(...typoEdits(nodes).edits);
+  }
+  const r = applyTypoEdits(all); if (r.n) { normalize(); changed(); refreshInvisibles(); } return r;
 }
 /** Option « espaces insécables automatiques » : en tapant : ; ? ! » (ou un espace après «), l'espace voisin devient insécable. */
 /* Chrome transforme en espace normale une espace insécable placée juste avant le curseur dès qu'on tape la lettre suivante :
@@ -242,10 +286,15 @@ article.addEventListener('input', (e) => {
   if (nbGuard && nbGuard.n.isConnected && nbGuard.n.data[nbGuard.i] === ' ' && e.inputType === 'insertText' && e.data && e.data !== ' ') swapChar(nbGuard.n, nbGuard.i, nbGuard.ch);
   nbGuard = null; ownNb = null;
   if (showInv) refreshInvisibles();
-  if (!autoNbsp || e.inputType !== 'insertText' || !e.data) return;
-  const s = getSelection(); const n = s.anchorNode; if (!s.isCollapsed || !n || n.nodeType !== 3) return; const o = s.anchorOffset;
-  if (/[:;?!»%]/.test(e.data) && o >= 2 && n.data[o - 2] === ' ') swapChar(n, o - 2, NBSP);
-  else if (e.data === ' ' && o >= 2 && n.data[o - 2] === '«') { swapChar(n, o - 1, NBSP); ownNb = { n, i: o - 1 }; }
+  if (!autoNbsp || e.inputType !== 'insertText' || !e.data || /[\p{L}\d]/u.test(e.data)) return;
+  // une espace ou un signe vient de terminer un mot : on corrige les 60 caractères qui précèdent le curseur
+  const s = getSelection(); const cn = s.anchorNode; if (!s.isCollapsed || !cn || cn.nodeType !== 3) return;
+  const block = cn.parentElement.closest(TYPO_BLOCK); if (!block) return;
+  const { edits, starts, nodes } = typoEdits(typoNodesOf(block)); const k = nodes.indexOf(cn); if (k < 0) return;
+  const caret = starts[k] + s.anchorOffset;
+  const todo = edits.filter((x) => x.g < caret && x.g >= caret - 60); if (!todo.length) return;
+  const typed = todo.find((x) => x.g === caret - 1 && x.kind === 'nb');
+  applyTypoEdits(todo); if (typed) { const s2 = getSelection(); ownNb = { n: s2.anchorNode, i: s2.anchorOffset - 1 }; }
 });
 article.addEventListener('keydown', (e) => {
   if (!(e.ctrlKey || e.metaKey) || !e.shiftKey) return;
@@ -478,10 +527,12 @@ function buildToolbar() {
     { icon: 'quote', label: 'Tirets – et —', run: () => insertChar('–') },
     { icon: 'quote', label: 'Symboles § ° n°', run: () => insertChar('§' + NBSP) },
     '-',
-    { icon: 'wand', label: 'Typographie française dans tout le document', hint: 'Espace insécable avant : ; ? ! » % et après «, césure après les traits d’union', run: () => { const n = typoFr(); host.toast && host.toast(n ? n + ' correction(s) de typographie.' : 'Rien à corriger.'); } },
+    { icon: 'wand', label: 'Typographie française : ce bloc', hint: 'Même règles que les publications officielles', run: () => typoMsg(typoFr('block')) },
+    { icon: 'wand', label: 'Typographie française : tout le document', hint: 'Espace insécable avant ? ! : ; » après «, entre un nombre et son unité (20 jours, 10 min, 5 octobre), après cantique / paragraphe / chapitre / n°, entre « 1 » et « Corinthiens », « a) », milliers ; césure après -t-il, -nous, -là…', run: () => typoMsg(typoFr('doc')) },
     { icon: autoNbsp ? 'check' : 'plus', label: (autoNbsp ? 'Désactiver' : 'Activer') + ' les espaces insécables automatiques', hint: 'En tapant : ; ? ! » ou après «', run: () => { setAutoNbsp(!autoNbsp); host.toast && host.toast(autoNbsp ? 'Espaces insécables automatiques activés.' : 'Espaces insécables automatiques désactivés.'); } },
     { icon: showInv ? 'check' : 'eye', label: (showInv ? 'Masquer' : 'Afficher') + ' les espaces insécables', run: () => setInvisibles(!showInv) },
   ]);
+  const typoMsg = (r) => host.toast && host.toast(r.n ? `${r.nb} espace(s) insécable(s) et ${r.zw} césure(s) ajoutées.` : 'Rien à corriger : la typographie est déjà conforme.');
   const srcMenu = (e, b) => popupMenu(b, [
     { icon: 'code', label: 'HTML du bloc sous le curseur…', run: () => host.editSource && host.editSource('block') },
     { icon: 'code', label: 'HTML du document entier…', run: () => host.editSource && host.editSource('doc') },
